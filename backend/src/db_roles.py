@@ -84,7 +84,13 @@ def apply_roles(
 
         # Only our three roles (and the superuser) may connect or make temp tables.
         run("REVOKE ALL ON DATABASE {} FROM PUBLIC", database)
-        run("GRANT CONNECT ON DATABASE {} TO {}, {}, {}", database, migrator, app, support)
+        run(
+            "GRANT CONNECT ON DATABASE {} TO {}, {}, {}",
+            database,
+            migrator,
+            app,
+            support,
+        )
 
         # Only the migrator may create objects in the schema.
         run("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
@@ -135,9 +141,12 @@ def apply_roles(
 def main() -> None:
     admin_url = os.environ.get("ADMIN_DATABASE_URL")
     passwords = {
-        kind: os.environ.get(f"OPERON_{kind.upper()}_PASSWORD", "") for kind in ROLE_KINDS
+        kind: os.environ.get(f"OPERON_{kind.upper()}_PASSWORD", "")
+        for kind in ROLE_KINDS
     }
-    missing = [f"OPERON_{kind.upper()}_PASSWORD" for kind, pw in passwords.items() if not pw]
+    missing = [
+        f"OPERON_{kind.upper()}_PASSWORD" for kind, pw in passwords.items() if not pw
+    ]
     if not admin_url:
         missing.insert(0, "ADMIN_DATABASE_URL")
     if missing:
