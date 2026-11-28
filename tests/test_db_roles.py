@@ -1,0 +1,270 @@
+"""Production database roles (#214).
+
+Runs src.db_roles against its own scratch database with the real tables, then
+connects as each role to check what it can and can't do. Roles are shared by every
+database on a Postgres server, so these tests use their own role names and drop
+them afterwards: they never touch operon_app & co. on a developer's machine.
+"""
+
+import functools
+import uuid
+
+import psycopg
+import pytest
+from sqlalchemy import create_engine, make_url
+from tests.conftest import TEST_DATABASE_URL
+
+from src import db_roles
+from src.db import Base
+
+PREFIX = "operon_rolestest"
+NAMES = db_roles.role_names(PREFIX)
+PASSWORDS = {kind: f"{kind}-test-password" for kind in db_roles.ROLE_KINDS}
+
+_test_url = make_url(TEST_DATABASE_URL).set(drivername="postgresql")
+ROLES_DB_URL = _test_url.set(database=f"{_test_url.database}_roles")
+ROLES_DB = ROLES_DB_URL.database
+
+
+def _plain(url) -> str:
+    return url.render_as_string(hide_password=False)
+
+
+def _superuser(database: str = "postgres") -> psycopg.Connection:
+    return psycopg.connect(_plain(_test_url.set(database=database)), autocommit=True)
+
+
+def _connect_as(kind: str, password: str | None = None) -> psycopg.Connection:
+    url = ROLES_DB_URL.set(username=NAMES[kind], password=password or PASSWORDS[kind])
+    return psycopg.connect(_plain(url), autocommit=True)
+
+
+def _drop_roles_and_database() -> None:
+    with _superuser() as conn:
+        conn.execute(f'DROP DATABASE IF EXISTS "{ROLES_DB}" WITH (FORCE)')
+        for name in NAMES.values():
+            conn.execute(f'DROP ROLE IF EXISTS "{name}"')
+
+
+@pytest.fixture(scope="module")
+def roles_db():
+    """A database with every app table, created by the superuser, then the roles."""
+    _drop_roles_and_database()  # leftovers from an interrupted run
+    with _superuser() as conn:
+        conn.execute(f'CREATE DATABASE "{ROLES_DB}"')
+    # Like production today: the superuser (via the app's create_all) owns the tables.
+    engine = create_engine(_plain(ROLES_DB_URL.set(drivername="postgresql+psycopg")))
+    Base.metadata.create_all(engine)
+    engine.dispose()
+
+    with _superuser(ROLES_DB) as conn:
+        db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
+    yield
+    _drop_roles_and_database()
+
+
+@pytest.fixture
+def app_conn(roles_db):
+    with _connect_as("app") as conn:
+        yield conn
+
+
+@pytest.fixture
+def support_conn(roles_db):
+    with _connect_as("support") as conn:
+        yield conn
+
+
+# Required by #214: the app role can't create, alter or drop tables.
+
+
+def test_app_role_cannot_create_tables(app_conn):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_conn.execute("CREATE TABLE app_made (id int)")
+
+
+def test_app_role_cannot_create_temporary_tables(app_conn):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_conn.execute("CREATE TEMPORARY TABLE app_scratch (id int)")
+
+
+def test_app_role_cannot_alter_tables(app_conn):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_conn.execute("ALTER TABLE clients ADD COLUMN extra int")
+
+
+def test_app_role_cannot_drop_tables(app_conn):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_conn.execute("DROP TABLE clients")
+
+
+def test_app_role_cannot_truncate_tables(app_conn):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_conn.execute("TRUNCATE clients")
+
+
+def test_app_role_can_read_and_write_rows(app_conn):
+    client_id = uuid.uuid4()
+    app_conn.execute(
+        "INSERT INTO clients (id, name) VALUES (%s, 'Synthetic Client')", (client_id,)
+    )
+    app_conn.execute("UPDATE clients SET name = 'Renamed' WHERE id = %s", (client_id,))
+    name = app_conn.execute(
+        "SELECT name FROM clients WHERE id = %s", (client_id,)
+    ).fetchone()
+    assert name == ("Renamed",)
+    app_conn.execute("DELETE FROM clients WHERE id = %s", (client_id,))
+
+
+# Required by #214: the read-only support role can't change data.
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO clients (id, name) VALUES (gen_random_uuid(), 'x')",
+        "UPDATE clients SET name = 'x'",
+        "DELETE FROM clients",
+    ],
+)
+def test_support_role_cannot_change_data(support_conn, statement):
+    with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+        support_conn.execute(statement)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO clients (id, name) VALUES (gen_random_uuid(), 'x')",
+        "UPDATE clients SET name = 'x'",
+        "DELETE FROM clients",
+        "CREATE TABLE support_made (id int)",
+    ],
+)
+def test_support_role_cannot_change_data_even_outside_read_only_mode(
+    support_conn, statement
+):
+    # Read-only mode is only the first guard: support could turn it off itself.
+    support_conn.execute("SET default_transaction_read_only = off")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        support_conn.execute(statement)
+
+
+def test_support_role_can_read(support_conn):
+    assert support_conn.execute("SELECT count(*) FROM clients").fetchone() is not None
+
+
+# Ownership and future tables.
+
+
+def test_migrator_owns_every_existing_table(roles_db):
+    with _superuser(ROLES_DB) as conn:
+        owners = conn.execute(
+            "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'"
+        ).fetchall()
+    assert owners == [(NAMES["migrator"],)]
+
+
+def test_migrator_owns_the_audit_trigger_function(roles_db):
+    with _superuser(ROLES_DB) as conn:
+        owner = conn.execute(
+            "SELECT pg_get_userbyid(proowner) FROM pg_proc"
+            " WHERE proname = 'prevent_audit_event_changes'"
+        ).fetchone()
+    assert owner == (NAMES["migrator"],)
+
+
+def test_tables_the_migrator_creates_later_get_the_same_permissions(roles_db):
+    with _connect_as("migrator") as conn:
+        conn.execute("CREATE TABLE later_table (id serial PRIMARY KEY, note text)")
+    try:
+        with _connect_as("app") as conn:
+            conn.execute("INSERT INTO later_table (note) VALUES ('synthetic')")
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute("DROP TABLE later_table")
+        with _connect_as("support") as conn:
+            assert conn.execute("SELECT count(*) FROM later_table").fetchone() == (1,)
+    finally:
+        with _connect_as("migrator") as conn:
+            conn.execute("DROP TABLE later_table")
+
+
+def test_other_roles_cannot_connect(roles_db):
+    # A role that isn't one of ours, like a developer's login, is refused.
+    with _superuser() as conn:
+        conn.execute("CREATE ROLE operon_rolestest_outsider LOGIN PASSWORD 'outsider'")
+    try:
+        url = ROLES_DB_URL.set(
+            username="operon_rolestest_outsider", password="outsider"
+        )
+        with pytest.raises(psycopg.OperationalError, match="permission denied"):
+            psycopg.connect(_plain(url)).close()
+    finally:
+        with _superuser() as conn:
+            conn.execute("DROP ROLE operon_rolestest_outsider")
+
+
+def test_rerunning_changes_passwords_and_keeps_permissions(roles_db):
+    new_passwords = {
+        kind: f"{password}-rotated" for kind, password in PASSWORDS.items()
+    }
+    with _superuser(ROLES_DB) as conn:
+        db_roles.apply_roles(conn, new_passwords, prefix=PREFIX)
+    try:
+        with pytest.raises(psycopg.OperationalError):
+            _connect_as("app").close()
+        with (
+            _connect_as("app", new_passwords["app"]) as conn,
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+        ):
+            conn.execute("DROP TABLE clients")
+    finally:
+        with _superuser(ROLES_DB) as conn:
+            db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
+
+
+# The command-line entry point.
+
+
+def _set_env(monkeypatch, admin_url, passwords):
+    monkeypatch.setenv("ADMIN_DATABASE_URL", admin_url)
+    for kind, password in passwords.items():
+        monkeypatch.setenv(f"OPERON_{kind.upper()}_PASSWORD", password)
+
+
+def test_main_requires_every_setting(monkeypatch):
+    for name in ["ADMIN_DATABASE_URL"] + [
+        f"OPERON_{kind.upper()}_PASSWORD" for kind in db_roles.ROLE_KINDS
+    ]:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OPERON_APP_PASSWORD", "only-this-one")
+    with pytest.raises(SystemExit, match="ADMIN_DATABASE_URL") as error:
+        db_roles.main()
+    assert "OPERON_MIGRATOR_PASSWORD" in str(error.value)
+    assert "OPERON_SUPPORT_PASSWORD" in str(error.value)
+    assert "OPERON_APP_PASSWORD" not in str(error.value)
+
+
+def test_main_refuses_shared_passwords(monkeypatch):
+    _set_env(monkeypatch, "postgresql://unused", dict.fromkeys(PASSWORDS, "same"))
+    with pytest.raises(SystemExit, match="its own password"):
+        db_roles.main()
+
+
+def test_main_sets_up_roles(roles_db, monkeypatch, capsys):
+    # main() always uses the real role names; point it at the test names instead.
+    monkeypatch.setattr(
+        db_roles,
+        "apply_roles",
+        functools.partial(db_roles.apply_roles, prefix=PREFIX),
+    )
+    # The SQLAlchemy-style URL in .env works too.
+    admin_url = _plain(ROLES_DB_URL.set(drivername="postgresql+psycopg"))
+    _set_env(monkeypatch, admin_url, PASSWORDS)
+    db_roles.main()
+    assert f"Roles ready on {ROLES_DB}" in capsys.readouterr().out
+    with (
+        _connect_as("app") as conn,
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+    ):
+        conn.execute("CREATE TABLE app_made (id int)")
