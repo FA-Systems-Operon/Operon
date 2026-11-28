@@ -7,7 +7,9 @@ them afterwards: they never touch operon_app & co. on a developer's machine.
 """
 
 import functools
+import runpy
 import uuid
+import warnings
 
 import psycopg
 import pytest
@@ -232,10 +234,13 @@ def _set_env(monkeypatch, admin_url, passwords):
         monkeypatch.setenv(f"OPERON_{kind.upper()}_PASSWORD", password)
 
 
+SETTINGS = ["ADMIN_DATABASE_URL"] + [
+    f"OPERON_{kind.upper()}_PASSWORD" for kind in db_roles.ROLE_KINDS
+]
+
+
 def test_main_requires_every_setting(monkeypatch):
-    for name in ["ADMIN_DATABASE_URL"] + [
-        f"OPERON_{kind.upper()}_PASSWORD" for kind in db_roles.ROLE_KINDS
-    ]:
+    for name in SETTINGS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("OPERON_APP_PASSWORD", "only-this-one")
     with pytest.raises(SystemExit, match="ADMIN_DATABASE_URL") as error:
@@ -268,3 +273,14 @@ def test_main_sets_up_roles(roles_db, monkeypatch, capsys):
         pytest.raises(psycopg.errors.InsufficientPrivilege),
     ):
         conn.execute("CREATE TABLE app_made (id int)")
+
+
+def test_runs_as_a_command(monkeypatch):
+    # python -m src.db_roles, as in the README. With no settings it stops early.
+    for name in SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+    with warnings.catch_warnings():
+        # runpy warns that src.db_roles is already imported (by this file).
+        warnings.simplefilter("ignore", RuntimeWarning)
+        with pytest.raises(SystemExit, match="Set ADMIN_DATABASE_URL"):
+            runpy.run_module("src.db_roles", run_name="__main__")
