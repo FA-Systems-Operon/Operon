@@ -14,6 +14,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   edit: 'Edited',
   approve: 'Approved',
   reject: 'Rejected',
+  client_access_granted: 'Granted client access',
+  client_access_revoked: 'Revoked client access',
 }
 
 // An action this page doesn't know yet is shown as recorded, e.g. "job_requeued".
