@@ -207,7 +207,9 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
         # The model call happens outside any transaction, so no row locks
         # are held while a local model takes its time.
         client_name = db.scalar(select(Client.name).where(Client.id == job.client_id))
-        draft = generate_source_profile(sources, get_provider(), client_name=client_name)
+        draft = generate_source_profile(
+            sources, get_provider(), client_name=client_name
+        )
         profile = _profile_for(db, job.client_id)
         version = save_source_profile(db, profile.id, draft)
         # Same transaction as the draft: if this attempt lost its claim, the

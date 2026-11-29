@@ -442,7 +442,7 @@ def test_optional_llc_suffix_retains_both_citations(proposed):
         "name": proposed,
         "needs": [],
         "goals": [],
-        "source_references": [],
+        "source_references": [{"field": "name", "document_id": "call", "quote": short}],
         "conflicts": [
             {
                 "field": "name",
