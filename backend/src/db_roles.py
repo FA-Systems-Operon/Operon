@@ -10,7 +10,7 @@ Run it as the Postgres superuser (POSTGRES_USER). It's safe to rerun, for exampl
 to change a password or after tables were created by the superuser by mistake.
 Passwords come from environment variables, so they don't end up in shell history:
 
-    docker compose -f compose.prod.yaml exec \\
+    docker compose -f compose.prod.yaml run --rm \\
       -e ADMIN_DATABASE_URL -e OPERON_MIGRATOR_PASSWORD \\
       -e OPERON_APP_PASSWORD -e OPERON_SUPPORT_PASSWORD \\
       backend python -m src.db_roles

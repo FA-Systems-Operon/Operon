@@ -14,9 +14,10 @@ import warnings
 import psycopg
 import pytest
 from sqlalchemy import create_engine, make_url
+from sqlalchemy.exc import ProgrammingError
 from tests.conftest import TEST_DATABASE_URL
 
-from src import db_roles
+from src import create_schema, db_roles
 from src.db import Base
 
 PREFIX = "operon_rolestest"
@@ -26,6 +27,9 @@ PASSWORDS = {kind: f"{kind}-test-password" for kind in db_roles.ROLE_KINDS}
 _test_url = make_url(TEST_DATABASE_URL).set(drivername="postgresql")
 ROLES_DB_URL = _test_url.set(database=f"{_test_url.database}_roles")
 ROLES_DB = ROLES_DB_URL.database
+# An empty database, like a new production server.
+FRESH_DB_URL = _test_url.set(database=f"{_test_url.database}_fresh")
+FRESH_DB = FRESH_DB_URL.database
 
 
 def _plain(url) -> str:
@@ -36,13 +40,20 @@ def _superuser(database: str = "postgres") -> psycopg.Connection:
     return psycopg.connect(_plain(_test_url.set(database=database)), autocommit=True)
 
 
-def _connect_as(kind: str, password: str | None = None) -> psycopg.Connection:
-    url = ROLES_DB_URL.set(username=NAMES[kind], password=password or PASSWORDS[kind])
+def _role_url(kind: str, password: str | None = None, database_url=ROLES_DB_URL):
+    return database_url.set(username=NAMES[kind], password=password or PASSWORDS[kind])
+
+
+def _connect_as(
+    kind: str, password: str | None = None, database_url=ROLES_DB_URL
+) -> psycopg.Connection:
+    url = _role_url(kind, password, database_url)
     return psycopg.connect(_plain(url), autocommit=True)
 
 
 def _drop_roles_and_database() -> None:
     with _superuser() as conn:
+        conn.execute(f'DROP DATABASE IF EXISTS "{FRESH_DB}" WITH (FORCE)')
         conn.execute(f'DROP DATABASE IF EXISTS "{ROLES_DB}" WITH (FORCE)')
         for name in NAMES.values():
             conn.execute(f'DROP ROLE IF EXISTS "{name}"')
@@ -322,3 +333,85 @@ def test_runs_as_a_command(monkeypatch):
         warnings.simplefilter("ignore", RuntimeWarning)
         with pytest.raises(SystemExit, match="Set ADMIN_DATABASE_URL"):
             runpy.run_module("src.db_roles", run_name="__main__")
+
+
+# A new production database: roles first, then src.create_schema as the migrator.
+
+
+@pytest.fixture
+def fresh_db(roles_db):
+    """An empty database with the roles set up, as after step 2 of the README."""
+    with _superuser() as conn:
+        conn.execute(f'CREATE DATABASE "{FRESH_DB}"')
+    with _superuser(FRESH_DB) as conn:
+        db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
+    yield
+    with _superuser() as conn:
+        conn.execute(f'DROP DATABASE "{FRESH_DB}" WITH (FORCE)')
+
+
+def _migrator_engine():
+    url = _role_url("migrator", database_url=FRESH_DB_URL)
+    return create_engine(_plain(url.set(drivername="postgresql+psycopg")))
+
+
+def test_create_schema_as_migrator_makes_tables_the_app_can_use(fresh_db):
+    engine = _migrator_engine()
+    try:
+        created = create_schema.create_schema(engine)
+    finally:
+        engine.dispose()
+    assert set(created) == set(Base.metadata.tables)
+
+    with _connect_as("app", database_url=FRESH_DB_URL) as conn:
+        client_id = uuid.uuid4()
+        conn.execute(
+            "INSERT INTO clients (id, name) VALUES (%s, 'Synthetic')", (client_id,)
+        )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("DROP TABLE clients")
+    with _connect_as("support", database_url=FRESH_DB_URL) as conn:
+        assert conn.execute("SELECT count(*) FROM clients").fetchone() == (1,)
+    with _superuser(FRESH_DB) as conn:
+        owners = conn.execute(
+            "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'"
+        ).fetchall()
+    assert owners == [(NAMES["migrator"],)]
+
+
+def test_create_schema_twice_creates_nothing_the_second_time(fresh_db):
+    engine = _migrator_engine()
+    try:
+        create_schema.create_schema(engine)
+        assert create_schema.create_schema(engine) == []
+    finally:
+        engine.dispose()
+
+
+def test_app_role_cannot_create_the_schema(fresh_db):
+    # Why production can't create tables at startup and needs create_schema.
+    url = _role_url("app", database_url=FRESH_DB_URL)
+    engine = create_engine(_plain(url.set(drivername="postgresql+psycopg")))
+    try:
+        with pytest.raises(ProgrammingError, match="permission denied"):
+            create_schema.create_schema(engine)
+    finally:
+        engine.dispose()
+
+
+def test_create_schema_command(fresh_db, monkeypatch, capsys):
+    url = _role_url("migrator", database_url=FRESH_DB_URL)
+    monkeypatch.setenv("MIGRATOR_DATABASE_URL", _plain(url))
+    with warnings.catch_warnings():
+        # runpy warns that src.create_schema is already imported (by this file).
+        warnings.simplefilter("ignore", RuntimeWarning)
+        runpy.run_module("src.create_schema", run_name="__main__")
+    assert capsys.readouterr().out.startswith(f"Created {len(Base.metadata.tables)}")
+    create_schema.main()
+    assert capsys.readouterr().out == "All tables already exist\n"
+
+
+def test_create_schema_command_requires_the_migrator_url(monkeypatch):
+    monkeypatch.delenv("MIGRATOR_DATABASE_URL", raising=False)
+    with pytest.raises(SystemExit, match="MIGRATOR_DATABASE_URL"):
+        create_schema.main()
