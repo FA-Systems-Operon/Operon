@@ -154,6 +154,34 @@ docker compose up --build api db
 Alembic was removed on purpose for now. It should come back before we have any
 data we can't wipe (shared staging, prod, or real client data).
 
+## Production database roles (#214)
+
+In production nobody, including the app, uses the Postgres superuser day to day.
+`src/db_roles.py` sets up three roles:
+
+| Role | Used by | Can |
+|---|---|---|
+| `operon_migrator` | Whoever applies `migrations/*.sql` | Create, alter and drop tables (owns them) |
+| `operon_app` | The backend (`DATABASE_URL`) | Read, insert, update and delete rows only |
+| `operon_support` | A named person investigating a problem | Read only |
+
+Run it as the superuser, once per database and again whenever a password changes.
+It's safe to rerun:
+
+```bash
+export ADMIN_DATABASE_URL='postgresql://operon_user:<superuser password>@postgres:5432/operon_prod'
+export OPERON_MIGRATOR_PASSWORD=... OPERON_APP_PASSWORD=... OPERON_SUPPORT_PASSWORD=...
+docker compose -f compose.prod.yaml exec \
+  -e ADMIN_DATABASE_URL -e OPERON_MIGRATOR_PASSWORD \
+  -e OPERON_APP_PASSWORD -e OPERON_SUPPORT_PASSWORD \
+  backend python -m src.db_roles
+```
+
+It also moves existing tables to `operon_migrator`. Apply SQL migrations as
+`operon_migrator`, not the superuser: tables it creates automatically get the right
+permissions for the other two roles. If the superuser creates a table by mistake,
+rerun the script. Who holds each password is in the access policy on the wiki.
+
 ## Document kind and client list (#35)
 
 Uploads accept an optional `kind` form field, `transcript` or `intake`, so the
