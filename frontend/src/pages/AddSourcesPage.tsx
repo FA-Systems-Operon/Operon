@@ -21,8 +21,15 @@ type Slot = {
 const EMPTY_SLOT: Slot = { file: null, error: null, document: null }
 
 // The two files the Onboarding agent drafts a profile from, in upload order.
-const SLOTS: { kind: DocumentKind; title: string; missing: string }[] = [
-  { kind: 'transcript', title: 'Sales call transcript', missing: 'the sales call transcript' },
+// The transcript is any call or meeting we had with the client, never the client's
+// calls with their own customers (stakeholder review, #75 item 8).
+const SLOTS: { kind: DocumentKind; title: string; missing: string; help?: string }[] = [
+  {
+    kind: 'transcript',
+    title: 'Call transcript with the client',
+    missing: 'the call transcript',
+    help: "A transcript of a call or meeting we had with this client.",
+  },
   { kind: 'intake', title: 'Intake answers', missing: 'the intake answers' },
 ]
 
@@ -209,10 +216,11 @@ export default function AddSourcesPage({ initialClientId, onDraftStarted }: AddS
 
       <h2 className="field-label">Files</h2>
       <div className="slots">
-        {SLOTS.map(({ kind, title }) => (
+        {SLOTS.map(({ kind, title, help }) => (
           <FileSlot
             key={kind}
             title={title}
+            help={help}
             file={slots[kind].file}
             error={slots[kind].error}
             uploaded={slots[kind].document !== null}
