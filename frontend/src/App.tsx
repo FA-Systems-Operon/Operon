@@ -92,7 +92,7 @@ function pageFor(
             key={profileId ?? ''}
             profileId={profileId}
             versionId={versionId}
-            canReview={currentUser?.role !== 'viewer'}
+            canReview={currentUser?.role === 'admin' || currentUser?.role === 'reviewer'}
           />
         ),
       }

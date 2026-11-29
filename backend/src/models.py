@@ -365,6 +365,7 @@ class Role(str, enum.Enum):
 
     ADMIN = "admin"
     REVIEWER = "reviewer"
+    STAFF = "staff"
     VIEWER = "viewer"
 
 

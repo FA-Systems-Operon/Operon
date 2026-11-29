@@ -134,22 +134,44 @@ test('Reviews opens the review inbox and marks the Reviews link', async () => {
   ).toBeInTheDocument()
 })
 
-test('a draft link from the inbox opens that draft under Reviews', async () => {
-  const fetchMock = vi.fn().mockImplementation(() =>
-    jsonResponse({
-      version: { version_number: 2, status: 'draft', data: {}, created_at: '2026-11-09T14:03:00Z' },
+test.each([
+  { role: 'staff', canReview: false },
+  { role: 'reviewer', canReview: true },
+  { role: 'admin', canReview: true },
+])('draft review buttons match the $role role', async ({ role, canReview }) => {
+  const fetchMock = vi.fn((url: string) => {
+    if (url === '/api/v1/me') {
+      return jsonResponse({ ...mockUser, role })
+    }
+
+    return jsonResponse({
+      version: {
+        version_number: 2,
+        status: 'draft',
+        data: {},
+        created_at: '2026-11-09T14:03:00Z',
+      },
       client: { id: 'c1', name: 'Plateau Basements' },
       documents: [],
-    }),
-  )
+    })
+  })
+
   vi.stubGlobal('fetch', fetchMock)
   openAt('#/reviews/draft?profile=p1&version=v2')
 
   expect(await screen.findByRole('heading', { name: 'Plateau Basements' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute('aria-current', 'page')
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/reviews/profiles/p1/versions/v2')
-})
 
+  for (const name of ['Save changes', 'Approve', 'Reject']) {
+    const button = screen.queryByRole('button', { name })
+    if (canReview) {
+      expect(button).toBeInTheDocument()
+    } else {
+      expect(button).not.toBeInTheDocument()
+    }
+  }
+})
 test('Add sources opens under the Brain tab with the client from the link', async () => {
   vi.stubGlobal(
     'fetch',
