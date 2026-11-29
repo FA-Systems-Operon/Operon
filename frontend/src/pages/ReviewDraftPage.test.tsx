@@ -360,10 +360,12 @@ test.each(['draft', 'in_review'])('all nullable fields can be edited in status %
 })
 
 test.each(['approved', 'rejected', 'stale'])('status %s is read-only with evidence selection', async (status) => {
-  mockDraft(reply(200, { ...DRAFT, version: { ...DRAFT.version, status } }))
+  const data = { ...DRAFT.version.data, name: null, assessment: { rules_version: 1, missing_fields: ['name'] } }
+  mockDraft(reply(200, { ...DRAFT, version: { ...DRAFT.version, status, data } }))
   render(<ReviewDraftPage profileId="p1" versionId="v2" />)
   await screen.findByRole('heading', { name: 'Plateau Basements' })
   expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument()
+  expect(row('Name').closest('li')).toHaveTextContent('Not mentioned')
   await userEvent.click(row('Email'))
   expect(evidence().getAllByRole('listitem')).toHaveLength(2)
 })
@@ -683,4 +685,37 @@ test('a save response after leaving the page does not change the route', async (
   window.history.replaceState(null, '', '#/reviews')
   await act(async () => finish(await reply(201, SAVED)))
   expect(window.location.hash).toBe('#/reviews')
+})
+
+test('the Name row shows the two conflicting client identities and their sources', async () => {
+  const explanation = 'Check these names against the selected client, Plateau Basements.'
+  const data = {
+    name: null, source_references: [],
+    conflicts: [{ field: 'name', explanation, alternatives: [
+      { value: 'Maya Chen', document_id: CALL, quote: 'Maya Chen: My company, Summit Solar' },
+      { value: 'Jordan Patel', document_id: FORM, quote: 'Contact name: Jordan Patel' },
+    ] }],
+  }
+  mockDraft(reply(200, { ...DRAFT, version: { ...DRAFT.version, data } }))
+  render(<ReviewDraftPage profileId="p1" versionId="v2" />)
+  await screen.findByRole('heading', { name: 'Plateau Basements' })
+  await userEvent.click(row('Name'))
+  expect(evidence().getByText('▲ Sources disagree')).toBeInTheDocument()
+  expect(evidence().getByText(explanation)).toBeInTheDocument()
+  const claims = evidence().getAllByRole('listitem')
+  expect(claims).toHaveLength(2)
+  expect(claims[0]).toHaveTextContent('call.txt')
+  expect(claims[0]).toHaveTextContent('Maya Chen: My company, Summit Solar')
+  expect(claims[1]).toHaveTextContent('intake.md')
+  expect(claims[1]).toHaveTextContent('Contact name: Jordan Patel')
+})
+
+test('a missing name is visible and keeps approval available', async () => {
+  const data = { name: null, assessment: { rules_version: 1, missing_fields: ['name'] } }
+  mockDraft(reply(200, { ...DRAFT, version: { ...DRAFT.version, data } }))
+  render(<ReviewDraftPage profileId="p1" versionId="v2" />)
+  expect(await screen.findByRole('button', { name: 'Edit Name' })).toHaveTextContent('Not mentioned')
+  await userEvent.click(row('Name'))
+  expect(evidence().getByText('○ Missing information')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
 })

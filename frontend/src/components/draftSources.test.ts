@@ -93,6 +93,7 @@ describe('reviewRows', () => {
         assessment: { rules_version: 1, missing_fields: ['phone_number', 'website'] },
       }),
     ).toEqual([
+      ['Name', 'Not mentioned', null],
       ['Goals', 'a@example.test or b@example.test', 'conflict'],
       ['Goal 1', 'Grow bookings', 'conflict'],
       ['Website', 'https://example.test', null],
@@ -111,14 +112,14 @@ describe('reviewRows', () => {
   it('reports nothing missing for drafts that were never checked', () => {
     const legacy = { ...empty, assessment: { rules_version: 2, missing_fields: ['email'] } }
 
-    expect(reviewRows(legacy)).toEqual({ rows: [], unsupported: false })
+    expect(reviewRows(legacy)).toEqual({ rows: [{ key: 'name', label: 'Name', value: 'Not mentioned', flag: null, references: [], conflicts: [] }], unsupported: false })
   })
 
   it.each([
     ['conflict', { conflicts: [conflict('goals/99')] }],
     ['missing field', { assessment: { rules_version: 1, missing_fields: ['password'] } }],
   ])('flags an unsupported %s instead of dropping it silently', (_, flags) => {
-    expect(reviewRows({ ...empty, ...flags })).toEqual({ rows: [], unsupported: true })
+    expect(reviewRows({ ...empty, ...flags })).toEqual({ rows: [{ key: 'name', label: 'Name', value: 'Not mentioned', flag: null, references: [], conflicts: [] }], unsupported: true })
   })
 })
 
@@ -136,7 +137,7 @@ describe('draft data of the wrong type', () => {
   })
 
   it.each([null, 'draft', ['Payroll help']])('treats a whole draft of %j as empty', (data) => {
-    expect(reviewRows(malformed(data))).toEqual({ rows: [], unsupported: false })
+    expect(reviewRows(malformed(data))).toEqual({ rows: [{ key: 'name', label: 'Name', value: 'Not mentioned', flag: null, references: [], conflicts: [] }], unsupported: false })
   })
 
   it('skips non-string items and keeps each reference on its own item', () => {
@@ -179,6 +180,7 @@ describe('draft data of the wrong type', () => {
     )
     expect(unsupported).toBe(false)
     expect(rows.map(({ key, flag, references, conflicts }) => [key, flag, references, conflicts])).toEqual([
+      ['name', null, [], []],
       ['phone_number', 'conflict', [], [{ field: 'phone_number', explanation: '', alternatives: [] }]],
       ['email', null, [{ field: 'email', document_id: DOC, quote }], []],
     ])

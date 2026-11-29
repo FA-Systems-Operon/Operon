@@ -487,8 +487,8 @@ after 004.
 Source-linked drafts now extract these nullable, source-backed text fields:
 `business_number`, `website`, `domain_platform`, `meta_business_manager`,
 `facebook_page`, `instagram`, `phone_number`, `email`, and `business_address`.
-These nine fields are mandatory for completeness checks. Existing `name`, `needs`,
-and `goals` remain supported but are not mandatory. No restrictive business-number,
+The client name and these nine fields are mandatory for completeness checks.
+Needs and goals are optional. No restrictive business-number,
 URL, or domain-platform format rules are assumed. Account values are IDs, URLs, or
 handles, never passwords. Either source may supply a field.
 

@@ -67,7 +67,7 @@ test.each([
 ])('renders %s as not extracted', (_, empty) => {
   render(<DraftSourceView draft={empty} getSourceHref={getSourceHref} />)
 
-  expect(row('Name').getByText('Not extracted')).toBeInTheDocument()
+  expect(row('Name').getByText('Not mentioned')).toBeInTheDocument()
   expect(row('Needs').getByText('None extracted')).toBeInTheDocument()
   expect(row('Goals').getByText('None extracted')).toBeInTheDocument()
   expect(screen.queryByRole('link')).not.toBeInTheDocument()

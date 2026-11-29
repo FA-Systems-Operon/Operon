@@ -391,3 +391,80 @@ def test_generation_aligns_case_and_spacing_to_exact_source_text(quote):
 def test_generation_still_rejects_quotes_with_different_words(quote):
     with pytest.raises(ValueError, match="occur exactly"):
         validate_generated_profile(goal_quote_payload(quote), GOAL_SOURCES)
+
+
+def test_different_names_flag_both_sources_and_identify_selected_client():
+    sources = [
+        SourceInput(
+            document_id="call", kind="transcript", text="Maya Chen from Summit Solar"
+        ),
+        SourceInput(document_id="form", kind="intake", text="Client: Jordan Patel"),
+    ]
+    alternatives = [
+        {"value": name, "document_id": source.document_id, "quote": source.text}
+        for name, source in zip(["Maya Chen", "Jordan Patel"], sources, strict=True)
+    ]
+    reply = {
+        "name": None,
+        "needs": [],
+        "goals": [],
+        "source_references": [],
+        "conflicts": [
+            {
+                "field": "name",
+                "explanation": "Different clients.",
+                "alternatives": alternatives,
+            }
+        ],
+    }
+    provider = Mock()
+    provider.generate.return_value = ModelResponse(json.dumps(reply), "fake", "fake", 1)
+    draft = generate_source_profile(sources, provider, client_name="Plateau Basements")
+    assert "Plateau Basements" in provider.generate.call_args.args[0]
+    assert draft.name is None
+    assert "name" not in draft.assessment.missing_fields
+    (conflict,) = draft.conflicts
+    assert conflict.field == "name"
+    assert "Plateau Basements" in conflict.explanation
+    assert [
+        alternative.model_dump() for alternative in conflict.alternatives
+    ] == alternatives
+
+
+@pytest.mark.parametrize("proposed", [None, "Summit Solar LLC"])
+def test_optional_llc_suffix_retains_both_citations(proposed):
+    short, full = "Summit Solar", "Summit Solar LLC"
+    sources = [
+        SourceInput(document_id="call", kind="transcript", text=short),
+        SourceInput(document_id="form", kind="intake", text=full),
+    ]
+    reply = {
+        "name": proposed,
+        "needs": [],
+        "goals": [],
+        "source_references": [],
+        "conflicts": [
+            {
+                "field": "name",
+                "explanation": "Names differ.",
+                "alternatives": [
+                    {
+                        "value": source.text,
+                        "document_id": source.document_id,
+                        "quote": source.text,
+                    }
+                    for source in sources
+                ],
+            }
+        ],
+    }
+    draft = validate_generated_profile(json.dumps(reply), sources)
+    assert draft.name == full
+    assert draft.conflicts == []
+    assert [(ref.document_id, ref.quote) for ref in draft.source_references] == [
+        ("call", short),
+        ("form", full),
+    ]
+    reply["conflicts"][0]["alternatives"][0]["document_id"] = "unknown"
+    with pytest.raises(ValueError, match="unknown source"):
+        validate_generated_profile(json.dumps(reply), sources)

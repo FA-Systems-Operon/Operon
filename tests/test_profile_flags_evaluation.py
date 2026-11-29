@@ -87,8 +87,11 @@ def test_command_entrypoint_reports_unavailable_provider(monkeypatch, capsys):
 
 def test_fixed_evaluation_set_includes_independent_prose_and_formatting_cases():
     cases = evaluation.load_cases()
-    assert len(cases) == 9
+    assert len(cases) == 12
     assert {case["id"] for case in cases} >= {
+        "different_client_names",
+        "nickname",
+        "business_suffix",
         "phone_conflict_prose",
         "equivalent_phone_formatting",
         "intake_adds_no_information",
