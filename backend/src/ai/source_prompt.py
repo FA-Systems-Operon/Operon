@@ -125,7 +125,7 @@ def build_source_profile_prompt(
 def whole_words(pattern: str) -> str:
     """Only match where no letter or digit touches either end.
 
-    So a quote can't be cut out of a longer word. Lookarounds rather than \\b, 
+    So a quote can't be cut out of a longer word. Lookarounds rather than \\b,
     which fails next to a quote that starts or ends with a symbol, like "@river".
     """
     return rf"(?<!\w)(?:{pattern})(?!\w)"
