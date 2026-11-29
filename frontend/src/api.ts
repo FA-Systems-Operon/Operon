@@ -1,4 +1,4 @@
-import { getCsrfToken } from './auth'
+import { getCsrfToken, type AuthUser } from './auth'
 import type { SourceLinkedDraft } from './components/draftSources'
 
 export type Client = {
@@ -266,4 +266,42 @@ export async function listAuditEvents(cursor?: string | null): Promise<AuditEven
     throw new ApiError(response.status, await readDetail(response))
   }
   return response.json()
+}
+
+// ---- Client access (#227). Admins only; the API refuses everyone else (#148). ----
+
+const userClientsUrl = (userId: string) => `/api/v1/users/${encodeURIComponent(userId)}/clients`
+
+// Every user, by email, for the admin's client access screen.
+export async function listAccessUsers(): Promise<AuthUser[]> {
+  const response = await fetch('/api/v1/users')
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return response.json()
+}
+
+// The clients this user has been given, by name. Empty when none.
+export async function listUserClients(userId: string): Promise<Client[]> {
+  const response = await fetch(userClientsUrl(userId))
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return response.json()
+}
+
+// Granting twice is harmless: the API keeps the one assignment and audits it once.
+export async function grantClientAccess(userId: string, clientId: string): Promise<void> {
+  const response = await fetch(`${userClientsUrl(userId)}/${encodeURIComponent(clientId)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'X-CSRF-Token': getCsrfToken() },
+  })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+}
+
+// Revoking twice is harmless too.
+export async function revokeClientAccess(userId: string, clientId: string): Promise<void> {
+  const response = await fetch(`${userClientsUrl(userId)}/${encodeURIComponent(clientId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { 'X-CSRF-Token': getCsrfToken() },
+  })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
 }
