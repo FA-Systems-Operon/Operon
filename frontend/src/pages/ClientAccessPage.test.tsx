@@ -1,16 +1,17 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { Client } from '../api'
+import { grantClientAccess, listUserClients, revokeClientAccess, type Client } from '../api'
 import type { AuthUser } from '../auth'
 import TopNav from '../components/TopNav'
 import ClientAccessPage from './ClientAccessPage'
 
-const ADMIN: AuthUser = { id: 'u1', email: 'ada@example.test', display_name: 'Ada Admin', role: 'admin' }
-const RITA: AuthUser = { id: 'u2', email: 'rita@example.test', display_name: 'Rita Reviewer', role: 'reviewer' }
+const ADMIN: AuthUser = { id: '00000000-0000-4000-8000-000000000001', email: 'ada@example.test', display_name: 'Ada Admin', role: 'admin' }
+const RITA: AuthUser = { id: '00000000-0000-4000-8000-000000000002', email: 'rita@example.test', display_name: 'Rita Reviewer', role: 'reviewer' }
 
-const PLATEAU: Client = { id: 'c1', name: 'Plateau Basements', created_at: '2026-11-01T00:00:00Z' }
-const ACME: Client = { id: 'c2', name: 'acme plumbing', created_at: '2026-11-02T00:00:00Z' }
+const PLATEAU: Client = { id: '00000000-0000-4000-8000-0000000000c1', name: 'Plateau Basements', created_at: '2026-11-01T00:00:00Z' }
+const ACME: Client = { id: '00000000-0000-4000-8000-0000000000c2', name: 'acme plumbing', created_at: '2026-11-02T00:00:00Z' }
+const RITA_URL = `/api/v1/users/${RITA.id}/clients`
 
 function reply(status: number, body?: unknown) {
   return Promise.resolve({
@@ -28,8 +29,8 @@ function fakeApi(options: { assigned?: Client[]; failWrites?: number } = {}) {
     const method = init?.method ?? 'GET'
     if (url === '/api/v1/users') return reply(200, [ADMIN, RITA])
     if (url === '/api/v1/clients') return reply(200, [PLATEAU, ACME])
-    if (url === '/api/v1/users/u2/clients') return reply(200, assigned)
-    const write = url.match(/^\/api\/v1\/users\/u2\/clients\/(c\d)$/)
+    if (url === `${RITA_URL}`) return reply(200, assigned)
+    const write = url.startsWith(`${RITA_URL}/`) ? [url, url.slice(RITA_URL.length + 1)] : null
     if (write && (method === 'PUT' || method === 'DELETE')) {
       if (options.failWrites) return reply(options.failWrites, { detail: 'nope' })
       const client = [PLATEAU, ACME].find((candidate) => candidate.id === write[1])!
@@ -109,7 +110,7 @@ test('granting asks first, then calls the #148 endpoint and refreshes the list',
   await user.click(screen.getByRole('button', { name: 'Grant access' }))
 
   // Nothing is saved until the admin confirms.
-  expect(calls(fetchMock, 'PUT', '/api/v1/users/u2/clients/c2')).toHaveLength(0)
+  expect(calls(fetchMock, 'PUT', `${RITA_URL}/${ACME.id}`)).toHaveLength(0)
   expect(screen.getByRole('group', { name: 'Confirm change' })).toHaveTextContent(
     'Give Rita Reviewer access to acme plumbing?',
   )
@@ -118,11 +119,11 @@ test('granting asks first, then calls the #148 endpoint and refreshes the list',
 
   const list = await screen.findByRole('list', { name: 'Clients Rita Reviewer can access' })
   expect(within(list).getByText('acme plumbing')).toBeInTheDocument()
-  const [[, init]] = calls(fetchMock, 'PUT', '/api/v1/users/u2/clients/c2')
+  const [[, init]] = calls(fetchMock, 'PUT', `${RITA_URL}/${ACME.id}`)
   expect(init).toMatchObject({ method: 'PUT', credentials: 'include' })
   expect((init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('token-123')
   // Read once on choosing Rita, and again after the grant.
-  expect(calls(fetchMock, 'GET', '/api/v1/users/u2/clients')).toHaveLength(2)
+  expect(calls(fetchMock, 'GET', `${RITA_URL}`)).toHaveLength(2)
   expect(screen.getByText('Rita Reviewer can now access acme plumbing.')).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Confirm change' })).not.toBeInTheDocument()
 })
@@ -136,12 +137,12 @@ test('revoking asks first, then calls the #148 endpoint and refreshes the list',
   expect(screen.getByRole('group', { name: 'Confirm change' })).toHaveTextContent(
     "Remove Rita Reviewer's access to Plateau Basements? They will no longer see this client.",
   )
-  expect(calls(fetchMock, 'DELETE', '/api/v1/users/u2/clients/c1')).toHaveLength(0)
+  expect(calls(fetchMock, 'DELETE', `${RITA_URL}/${PLATEAU.id}`)).toHaveLength(0)
 
   await user.click(screen.getByRole('button', { name: 'Confirm revoke' }))
 
   expect(await screen.findByText('No clients yet.')).toBeInTheDocument()
-  expect(calls(fetchMock, 'DELETE', '/api/v1/users/u2/clients/c1')).toHaveLength(1)
+  expect(calls(fetchMock, 'DELETE', `${RITA_URL}/${PLATEAU.id}`)).toHaveLength(1)
   expect(screen.getByText('Rita Reviewer can no longer access Plateau Basements.')).toBeInTheDocument()
 })
 
@@ -154,7 +155,7 @@ test('cancel leaves access unchanged', async () => {
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
   expect(screen.queryByRole('group', { name: 'Confirm change' })).not.toBeInTheDocument()
-  expect(calls(fetchMock, 'DELETE', '/api/v1/users/u2/clients/c1')).toHaveLength(0)
+  expect(calls(fetchMock, 'DELETE', `${RITA_URL}/${PLATEAU.id}`)).toHaveLength(0)
   expect(screen.getByText('Plateau Basements')).toBeInTheDocument()
 })
 
@@ -181,6 +182,33 @@ test('a change to a user or client that is gone says to reload', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'That user or client no longer exists. Reload the page to see the current list.',
   )
+})
+
+test('an admin user is shown as having every client, with nothing to grant or revoke', async () => {
+  const fetchMock = fakeApi()
+  render(<ClientAccessPage user={ADMIN} />)
+  const user = userEvent.setup()
+  await user.selectOptions(
+    await screen.findByRole('combobox', { name: 'User' }),
+    'Ada Admin (ada@example.test), admin',
+  )
+
+  expect(screen.getByText(/Admins have access to all clients/)).toHaveTextContent(
+    'Admins have access to all clients, so there is nothing to grant or revoke for Ada Admin.',
+  )
+  expect(screen.queryByRole('button', { name: /Revoke|Grant access/ })).not.toBeInTheDocument()
+  expect(calls(fetchMock, 'GET', `/api/v1/users/${ADMIN.id}/clients`)).toHaveLength(0)
+})
+
+// SonarCloud S8476: an ID from the page must never turn into another path.
+test.each([
+  ['a user ID', () => listUserClients('..')],
+  ['a client ID on grant', () => grantClientAccess(RITA.id, '../../clients')],
+  ['a client ID on revoke', () => revokeClientAccess(RITA.id, 'c1?x=1')],
+])('refuses %s that is not a UUID without calling the API', async (_name, call) => {
+  const fetchMock = fakeApi()
+  await expect(call()).rejects.toThrow('Not a valid ID.')
+  expect(fetchMock).not.toHaveBeenCalled()
 })
 
 test('says so when users and clients cannot be loaded', async () => {

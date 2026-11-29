@@ -66,8 +66,11 @@ export default function ClientAccessPage({ user }: ClientAccessPageProps) {
     }
   }, [isAdmin])
 
+  // Admins can see every client whatever is assigned (#148), so their list isn't asked for.
+  const chosenIsAdmin = users?.find((candidate) => candidate.id === userId)?.role === 'admin'
+
   useEffect(() => {
-    if (!userId) return
+    if (!userId || chosenIsAdmin) return
     // Ignore a reply for a user who is no longer chosen.
     let active = true
     listUserClients(userId)
@@ -80,7 +83,7 @@ export default function ClientAccessPage({ user }: ClientAccessPageProps) {
     return () => {
       active = false
     }
-  }, [userId, refreshes])
+  }, [userId, chosenIsAdmin, refreshes])
 
   // The backend enforces this too; the page just doesn't ask for the data.
   if (!isAdmin) {
@@ -182,7 +185,16 @@ export default function ClientAccessPage({ user }: ClientAccessPageProps) {
         </>
       )}
 
-      {chosen && (
+      {chosen && chosenIsAdmin && (
+        <div className="access-panel">
+          <p className="field-note" role="status">
+            Admins have access to all clients, so there is nothing to grant or revoke for{' '}
+            {chosen.display_name}.
+          </p>
+        </div>
+      )}
+
+      {chosen && !chosenIsAdmin && (
         <div className="access-panel">
           <h2>Clients {chosen.display_name} can access</h2>
 
