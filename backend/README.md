@@ -163,24 +163,66 @@ In production nobody, including the app, uses the Postgres superuser day to day.
 |---|---|---|
 | `operon_migrator` | Whoever applies `migrations/*.sql` | Create, alter and drop tables (owns them) |
 | `operon_app` | The backend (`DATABASE_URL`) | Read, insert, update and delete rows only |
-| `operon_support` | A named person investigating a problem | Read only |
+| `operon_support` | A named person investigating a problem | Read only, except stored credentials |
 
-Run it as the superuser, once per database and again whenever a password changes.
-It's safe to rerun:
+`compose.prod.yaml` connects the backend as `operon_app` and sets
+`AUTO_CREATE_TABLES=false`, because that role can't create the tables at startup.
+`src/create_schema.py` creates them instead, as `operon_migrator`.
+
+### First production setup
+
+Put the passwords in the server's `.env` (see `.env.example`), each one different,
+then:
 
 ```bash
+# 1. Start only the database.
+docker compose -f compose.prod.yaml up -d postgres
+
+# 2. Create the roles, as the superuser. Rerun whenever a password changes.
 export ADMIN_DATABASE_URL='postgresql://operon_user:<superuser password>@postgres:5432/operon_prod'
-export OPERON_MIGRATOR_PASSWORD=... OPERON_APP_PASSWORD=... OPERON_SUPPORT_PASSWORD=...
-docker compose -f compose.prod.yaml exec \
+docker compose -f compose.prod.yaml run --rm \
   -e ADMIN_DATABASE_URL -e OPERON_MIGRATOR_PASSWORD \
   -e OPERON_APP_PASSWORD -e OPERON_SUPPORT_PASSWORD \
   backend python -m src.db_roles
+
+# 3. Create the tables, as the migrator.
+export MIGRATOR_DATABASE_URL='postgresql://operon_migrator:<migrator password>@postgres:5432/operon_prod'
+docker compose -f compose.prod.yaml run --rm -e MIGRATOR_DATABASE_URL \
+  backend python -m src.create_schema
+
+# 4. Start everything.
+docker compose -f compose.prod.yaml up -d
 ```
 
-It also moves existing tables to `operon_migrator`. Apply SQL migrations as
-`operon_migrator`, not the superuser: tables it creates automatically get the right
-permissions for the other two roles. If the superuser creates a table by mistake,
-rerun the script. Who holds each password is in the access policy on the wiki.
+Both scripts are safe to rerun. On a database that already has tables (made by the
+superuser before #214), step 2 moves them to `operon_migrator`, and step 3 does
+nothing.
+
+### Changing the schema later
+
+- **New table:** deploy the new code, then rerun step 3.
+- **Changed columns:** apply the SQL file as `operon_migrator`, not the superuser,
+  so the other two roles get access to anything it creates:
+
+  ```bash
+  docker compose -f compose.prod.yaml exec -T postgres \
+    psql -v ON_ERROR_STOP=1 -U operon_migrator -d operon_prod < backend/migrations/<file>.sql
+  ```
+
+If the superuser creates a table by mistake, rerun step 2.
+
+`operon_support` can't read stored credentials: `users.password_hash`,
+`sessions.token_hash`, `sessions.csrf_token_hash` and `invitations.token_hash`
+(`SECRET_COLUMNS` in `src/db_roles.py`). The app still can, to sign people in.
+Because of this, `SELECT *` on those three tables is refused for support: list the
+columns instead. A column added to them later stays hidden from support until
+step 2 or 3 is rerun.
+
+Note that inside the `postgres` container, `psql` doesn't ask for a password, so
+anyone who can run `docker` on the production server can connect as any role,
+including the superuser. Shell access to that server must be limited to the same
+named people. Who holds each password and server login is in the access policy on
+the wiki.
 
 ## Document kind and client list (#35)
 

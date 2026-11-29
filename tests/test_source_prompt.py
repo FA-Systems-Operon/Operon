@@ -393,6 +393,108 @@ def test_generation_still_rejects_quotes_with_different_words(quote):
         validate_generated_profile(goal_quote_payload(quote), GOAL_SOURCES)
 
 
+# A quote must start and end on whole words, so it can't be cut out of a word.
+WORD_SOURCES = [
+    SourceInput(
+        document_id="call",
+        kind="transcript",
+        text="Jordan: My goal is a reply within one day. We do this for every client.\n"
+        "Instagram: @river.",
+    )
+]
+
+
+@pytest.mark.parametrize(
+    ("quote", "stored"),
+    [
+        pytest.param("My goal is", "My goal is", id="exact"),
+        pytest.param("my GOAL is", "My goal is", id="other-case"),
+        pytest.param("Jordan: My goal", "Jordan: My goal", id="starts-the-text"),
+        pytest.param("Instagram: @river.", "Instagram: @river.", id="ends-the-text"),
+        pytest.param("@river", "@river", id="starts-with-a-symbol"),
+        pytest.param("one day.", "one day.", id="ends-with-a-symbol"),
+    ],
+)
+def test_quotes_made_of_whole_words_are_accepted(quote, stored):
+    draft = validate_generated_profile(goal_quote_payload(quote), WORD_SOURCES)
+    assert draft.source_references[0].quote == stored
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        pytest.param("is for every client", id="cut-at-the-start"),
+        pytest.param("oal is", id="cut-inside-the-first-word"),
+        pytest.param("My goal i", id="cut-at-the-end"),
+        pytest.param("IS FOR EVERY CLIENT", id="cut-in-other-case"),
+    ],
+)
+def test_quotes_cut_from_a_word_are_rejected(quote):
+    # Both the strict check and the case and spacing alignment refuse it.
+    with pytest.raises(ValueError, match="occur exactly"):
+        parse_source_profile(goal_quote_payload(quote), WORD_SOURCES)
+    with pytest.raises(ValueError, match="occur exactly"):
+        validate_generated_profile(goal_quote_payload(quote), WORD_SOURCES)
+
+
+def test_conflict_quotes_cut_from_a_word_are_rejected():
+    sources = [
+        SourceInput(
+            document_id="call", kind="transcript", text="Email: one@example.test"
+        ),
+        SourceInput(document_id="form", kind="intake", text="Email: two@example.test"),
+    ]
+    payload = {
+        "name": None,
+        "needs": [],
+        "goals": [],
+        "email": None,
+        "source_references": [],
+        "conflicts": [
+            {
+                "field": "email",
+                "explanation": "Different contact email",
+                "alternatives": [
+                    {
+                        "value": "one@example.test",
+                        "document_id": "call",
+                        "quote": "one@example.test",
+                    },
+                    {
+                        "value": "two@example.test",
+                        "document_id": "form",
+                        "quote": "two@example.test",
+                    },
+                ],
+            }
+        ],
+    }
+    assert validate_generated_profile(json.dumps(payload), sources).conflicts
+    payload["conflicts"][0]["alternatives"][0]["quote"] = "ne@example.test"
+    with pytest.raises(ValueError, match="Conflict quote for email must occur exactly"):
+        validate_generated_profile(json.dumps(payload), sources)
+
+
+def test_a_value_found_only_inside_a_longer_one_gets_no_evidence():
+    sources = [
+        SourceInput(
+            document_id="call", kind="transcript", text="Business number: BN-1234"
+        )
+    ]
+    payload = {
+        "name": None,
+        "needs": [],
+        "goals": [],
+        "business_number": "BN-123",
+        "source_references": [],
+    }
+    with pytest.raises(ValueError, match="Missing source references"):
+        validate_generated_profile(json.dumps(payload), sources)
+    payload["business_number"] = "BN-1234"
+    draft = validate_generated_profile(json.dumps(payload), sources)
+    assert draft.source_references[0].quote == "BN-1234"
+
+
 def test_different_names_flag_both_sources_and_identify_selected_client():
     sources = [
         SourceInput(

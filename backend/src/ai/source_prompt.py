@@ -133,6 +133,20 @@ def build_source_profile_prompt(
     )
 
 
+def whole_words(pattern: str) -> str:
+    """Only match where no letter or digit touches either end.
+
+    So a quote can't be cut out of a longer word. Lookarounds rather than \\b,
+    which fails next to a quote that starts or ends with a symbol, like "@river".
+    """
+    return rf"(?<!\w)(?:{pattern})(?!\w)"
+
+
+def occurs_in(quote: str, text: str) -> bool:
+    """Whether the quote appears in the text exactly, as whole words."""
+    return re.search(whole_words(re.escape(quote)), text) is not None
+
+
 def parse_source_profile(text: str, sources: list[SourceInput]) -> SourceLinkedProfile:
     """Validate structure, field coverage and verbatim evidence before use.
 
@@ -160,7 +174,7 @@ def parse_source_profile(text: str, sources: list[SourceInput]) -> SourceLinkedP
         source_text = documents.get(reference.document_id)
         if source_text is None:
             raise ValueError("Reference targets an unknown source document")
-        if not reference.quote.strip() or reference.quote not in source_text:
+        if not reference.quote.strip() or not occurs_in(reference.quote, source_text):
             raise ValueError(
                 f"Reference quote for {reference.field} must occur exactly in its source document {reference.document_id}"
             )
@@ -196,7 +210,7 @@ def validate_conflicts(
             source = documents.get(alternative.document_id)
             if source is None:
                 raise ValueError("Conflict targets an unknown source document")
-            if alternative.quote not in source.text:
+            if not occurs_in(alternative.quote, source.text):
                 raise ValueError(
                     f"Conflict quote for {conflict.field} must occur exactly in its source document {alternative.document_id}"
                 )
@@ -229,7 +243,7 @@ def validate_generated_profile(
 
     def exact_quote(document_id: str, quote: str) -> str:
         text = documents.get(document_id, "")
-        if quote in text:
+        if occurs_in(quote, text):
             return quote
         # Models sometimes change the case or spacing of an excerpt, or finish it
         # with punctuation absent from the source (#156). Look for the same words
@@ -239,7 +253,7 @@ def validate_generated_profile(
             words = candidate.split()
             if not words:
                 continue
-            pattern = r"\s+".join(re.escape(word) for word in words)
+            pattern = whole_words(r"\s+".join(re.escape(word) for word in words))
             match = re.search(pattern, text, re.IGNORECASE)
             if match:
                 return match.group()
@@ -324,7 +338,7 @@ def validate_generated_profile(
         if value is None or field in referenced:
             continue
         for source in sources:
-            if value in source.text:
+            if occurs_in(value, source.text):
                 references.append(
                     SourceReference(
                         field=field, document_id=source.document_id, quote=value

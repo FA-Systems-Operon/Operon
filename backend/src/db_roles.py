@@ -4,13 +4,14 @@ Three roles, so the running app can't change the schema and support can't change
 
 - operon_migrator: owns the tables. The only role that creates, alters or drops them.
 - operon_app: what the backend connects as. Reads and writes rows, no schema changes.
-- operon_support: read-only, for a named person looking into a problem.
+- operon_support: read-only, for a named person looking into a problem. It can't
+  read stored credentials (password and token hashes, see SECRET_COLUMNS).
 
 Run it as the Postgres superuser (POSTGRES_USER). It's safe to rerun, for example
 to change a password or after tables were created by the superuser by mistake.
 Passwords come from environment variables, so they don't end up in shell history:
 
-    docker compose -f compose.prod.yaml exec \\
+    docker compose -f compose.prod.yaml run --rm \\
       -e ADMIN_DATABASE_URL -e OPERON_MIGRATOR_PASSWORD \\
       -e OPERON_APP_PASSWORD -e OPERON_SUPPORT_PASSWORD \\
       backend python -m src.db_roles
@@ -47,6 +48,14 @@ _FUNCTIONS_QUERY = """
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
 """
+
+# Stored credentials. The app needs them to sign people in, but support never does,
+# so support can read every column of these tables except these (US 5.5).
+SECRET_COLUMNS = {
+    "users": ("password_hash",),
+    "sessions": ("token_hash", "csrf_token_hash"),
+    "invitations": ("token_hash",),
+}
 
 
 def role_names(prefix: str = "operon") -> dict[str, str]:
@@ -148,8 +157,54 @@ def apply_roles(
             support,
         )
 
+        hide_secrets_from(conn, names["support"])
+
         # A second guard for support: every transaction is read-only.
         run("ALTER ROLE {} SET default_transaction_read_only = on", support)
+
+
+def hide_secrets_from(conn: psycopg.Connection, role: str) -> None:
+    """Let role read the credential tables, minus the columns in SECRET_COLUMNS.
+
+    conn must belong to a superuser or the tables' owner (operon_migrator).
+    Postgres can't hide a column from a role that may read the whole table, so the
+    table-wide permission is swapped for a list of the other columns. A column added
+    later stays hidden until this runs again, which is the safe way round.
+    Skips tables that don't exist yet, and does nothing if role doesn't exist.
+    """
+    if not conn.execute(
+        "SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)
+    ).fetchone():
+        return
+    for table, secrets in SECRET_COLUMNS.items():
+        columns = [
+            name
+            for (name,) in conn.execute(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_schema = 'public' AND table_name = %s"
+                " ORDER BY ordinal_position",
+                (table,),
+            ).fetchall()
+        ]
+        if not columns:
+            continue
+        table_id, role_id = sql.Identifier(table), sql.Identifier(role)
+        conn.execute(
+            sql.SQL("REVOKE SELECT ON public.{} FROM {}").format(table_id, role_id)
+        )
+        # Also clear any per-column permissions, in case someone granted a secret
+        # column on its own.
+        conn.execute(
+            sql.SQL("REVOKE SELECT ({}) ON public.{} FROM {}").format(
+                sql.SQL(", ").join(map(sql.Identifier, columns)), table_id, role_id
+            )
+        )
+        visible = [name for name in columns if name not in secrets]
+        conn.execute(
+            sql.SQL("GRANT SELECT ({}) ON public.{} TO {}").format(
+                sql.SQL(", ").join(map(sql.Identifier, visible)), table_id, role_id
+            )
+        )
 
 
 def main() -> None:

@@ -40,9 +40,11 @@ async def lifespan(app: FastAPI):
     """Runs once at startup: create any tables that don't exist yet.
 
     create_all never alters existing tables, so schema changes need a DB reset
-    until Alembic is added back (see backend/README.md).
+    until Alembic is added back (see backend/README.md). Production skips this
+    (AUTO_CREATE_TABLES=false) because the app's role can't create tables.
     """
-    Base.metadata.create_all(bind=engine)
+    if settings.AUTO_CREATE_TABLES:
+        Base.metadata.create_all(bind=engine)
     # Picks up pending onboarding jobs, including ones a crash left behind (#37).
     stop_worker = start_worker() if settings.BACKGROUND_WORKER_ENABLED else None
     yield

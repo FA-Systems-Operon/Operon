@@ -11,6 +11,12 @@ class Settings:
         # DEBUG, INFO, WARNING, ERROR or CRITICAL. Checked at startup.
         self.LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").strip().upper()
         self.DATABASE_URL = os.getenv("DATABASE_URL")
+        # Create missing tables at startup. compose.prod.yaml turns this off: there
+        # the app's database role can't create tables, so run
+        # python -m src.create_schema as operon_migrator instead.
+        self.AUTO_CREATE_TABLES = (
+            os.getenv("AUTO_CREATE_TABLES", "true").lower() == "true"
+        )
         self.AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama")
         self.OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self.OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "").strip()
