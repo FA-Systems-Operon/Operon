@@ -212,6 +212,32 @@ def test_hiding_credentials_does_nothing_for_a_missing_role(roles_db):
         db_roles.hide_secrets_from(conn, "operon_rolestest_nobody")
 
 
+def test_a_column_added_later_stays_hidden_from_support_until_rerun(roles_db):
+    # The README promises new columns on the credential tables are never exposed
+    # by default: support only gets them once the roles script runs again.
+    with _connect_as("migrator") as conn:
+        conn.execute("ALTER TABLE users ADD COLUMN later_column text")
+    try:
+        with (
+            _connect_as("support") as conn,
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+        ):
+            conn.execute("SELECT later_column FROM users")
+        # The app reads the whole table, so it sees the new column right away.
+        with _connect_as("app") as conn:
+            conn.execute("SELECT later_column FROM users")
+
+        with _superuser(ROLES_DB) as conn:
+            db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
+        with _connect_as("support") as conn:
+            assert conn.execute("SELECT later_column FROM users").fetchall() == []
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute("SELECT password_hash FROM users")
+    finally:
+        with _connect_as("migrator") as conn:
+            conn.execute("ALTER TABLE users DROP COLUMN later_column")
+
+
 # Ownership and future tables.
 
 
