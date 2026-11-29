@@ -54,6 +54,20 @@ def role_names(prefix: str = "operon") -> dict[str, str]:
     return {kind: f"{prefix}_{kind}" for kind in ROLE_KINDS}
 
 
+def _scram_verifier(conn: psycopg.Connection, role: str, password: str) -> str:
+    """The password hashed on our side, as Postgres would store it.
+
+    CREATE/ALTER ROLE ... PASSWORD sends its text to the server, where it can end up
+    in the logs (log_statement = ddl, or any failed statement), pg_stat_activity and
+    pg_stat_statements. Sending a "SCRAM-SHA-256$..." verifier instead keeps the
+    plaintext out of all of them: Postgres stores a pre-hashed password as-is. Same
+    thing psql's \\password does.
+    """
+    return conn.pgconn.encrypt_password(
+        password.encode(), role.encode(), b"scram-sha-256"
+    ).decode()
+
+
 def apply_roles(
     conn: psycopg.Connection, passwords: dict[str, str], prefix: str = "operon"
 ) -> None:
@@ -79,7 +93,7 @@ def apply_roles(
                 "{} ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}",
                 sql.SQL("ALTER" if exists else "CREATE"),
                 sql.Identifier(name),
-                sql.Literal(passwords[kind]),
+                sql.Literal(_scram_verifier(conn, name, passwords[kind])),
             )
 
         # Only our three roles (and the superuser) may connect or make temp tables.

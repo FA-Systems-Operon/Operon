@@ -225,6 +225,44 @@ def test_rerunning_changes_passwords_and_keeps_permissions(roles_db):
             db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
 
 
+class _RecordingConnection:
+    """A connection that remembers the text of every statement sent through it."""
+
+    def __init__(self, conn: psycopg.Connection):
+        self._conn = conn
+        self.statements: list[str] = []
+
+    def execute(self, query, params=None):
+        text = query if isinstance(query, str) else query.as_string(self._conn)
+        self.statements.append(text)
+        return self._conn.execute(query, params)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+def test_passwords_never_reach_the_server_in_plaintext(roles_db):
+    # Statement text can end up in server logs and pg_stat_*, so only a
+    # client-side SCRAM verifier may be sent, never the password itself.
+    with _superuser(ROLES_DB) as conn:
+        recording = _RecordingConnection(conn)
+        db_roles.apply_roles(recording, PASSWORDS, prefix=PREFIX)
+        stored = conn.execute(
+            "SELECT rolname, rolpassword FROM pg_authid WHERE rolname = ANY(%s)",
+            (list(NAMES.values()),),
+        ).fetchall()
+
+    sent = "\n".join(recording.statements)
+    for password in PASSWORDS.values():
+        assert password not in sent
+    assert sent.count("'SCRAM-SHA-256$") == len(NAMES)
+    assert len(stored) == len(NAMES)
+    assert all(hashed.startswith("SCRAM-SHA-256$") for _, hashed in stored)
+    # And the roles still log in with the original passwords.
+    for kind in db_roles.ROLE_KINDS:
+        _connect_as(kind).close()
+
+
 # The command-line entry point.
 
 
