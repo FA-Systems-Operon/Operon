@@ -10,7 +10,9 @@ database and whenever a new table is added:
       backend python -m src.create_schema
 
 Like startup, it only creates tables that don't exist yet. It never changes
-existing ones: column changes still go in backend/migrations/*.sql.
+existing ones: column changes still go in backend/migrations/*.sql. Afterwards it
+hides stored credentials from operon_support again (see src.db_roles), since new
+tables give support every column.
 """
 
 import os
@@ -19,12 +21,17 @@ from sqlalchemy import Engine, create_engine, inspect
 
 import src.models  # noqa: F401  (importing registers every table)
 from src.db import Base, _psycopg_url
+from src.db_roles import hide_secrets_from, role_names
 
 
-def create_schema(bind: Engine) -> list[str]:
+def create_schema(
+    bind: Engine, support_role: str = role_names()["support"]
+) -> list[str]:
     """Create missing tables and return the names of the ones it created."""
     existing = set(inspect(bind).get_table_names())
     Base.metadata.create_all(bind=bind)
+    with bind.begin() as conn:
+        hide_secrets_from(conn.connection.driver_connection, support_role)
     return [t.name for t in Base.metadata.sorted_tables if t.name not in existing]
 
 
