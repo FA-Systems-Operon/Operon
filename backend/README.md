@@ -163,7 +163,7 @@ In production nobody, including the app, uses the Postgres superuser day to day.
 |---|---|---|
 | `operon_migrator` | Whoever applies `migrations/*.sql` | Create, alter and drop tables (owns them) |
 | `operon_app` | The backend (`DATABASE_URL`) | Read, insert, update and delete rows only |
-| `operon_support` | A named person investigating a problem | Read only |
+| `operon_support` | A named person investigating a problem | Read only, except stored credentials |
 
 `compose.prod.yaml` connects the backend as `operon_app` and sets
 `AUTO_CREATE_TABLES=false`, because that role can't create the tables at startup.
@@ -210,6 +210,13 @@ nothing.
   ```
 
 If the superuser creates a table by mistake, rerun step 2.
+
+`operon_support` can't read stored credentials: `users.password_hash`,
+`sessions.token_hash`, `sessions.csrf_token_hash` and `invitations.token_hash`
+(`SECRET_COLUMNS` in `src/db_roles.py`). The app still can, to sign people in.
+Because of this, `SELECT *` on those three tables is refused for support: list the
+columns instead. A column added to them later stays hidden from support until
+step 2 or 3 is rerun.
 
 Note that inside the `postgres` container, `psql` doesn't ask for a password, so
 anyone who can run `docker` on the production server can connect as any role,

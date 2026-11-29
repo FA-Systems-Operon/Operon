@@ -167,6 +167,77 @@ def test_support_role_can_read(support_conn):
     assert support_conn.execute("SELECT count(*) FROM clients").fetchone() is not None
 
 
+# US 5.5: support can't read stored credentials. The app can, to sign people in.
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT password_hash FROM users",
+        "SELECT token_hash FROM sessions",
+        "SELECT csrf_token_hash FROM sessions",
+        "SELECT token_hash FROM invitations",
+        # "*" includes the hidden column, so it's refused too.
+        "SELECT * FROM users",
+    ],
+)
+def test_support_role_cannot_read_stored_credentials(support_conn, statement):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        support_conn.execute(statement)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT id, email, display_name, role, is_active, created_at FROM users",
+        "SELECT id, user_id, created_at, expires_at, revoked_at FROM sessions",
+        (
+            "SELECT id, email, initial_role, invited_by, expires_at, accepted_at"
+            " FROM invitations"
+        ),
+    ],
+)
+def test_support_role_can_read_the_other_columns(support_conn, statement):
+    assert support_conn.execute(statement).fetchall() == []
+
+
+def test_app_role_can_still_read_stored_credentials(app_conn):
+    app_conn.execute("SELECT password_hash FROM users")
+    app_conn.execute("SELECT token_hash, csrf_token_hash FROM sessions")
+    app_conn.execute("SELECT token_hash FROM invitations")
+
+
+def test_hiding_credentials_does_nothing_for_a_missing_role(roles_db):
+    with _superuser(ROLES_DB) as conn:
+        db_roles.hide_secrets_from(conn, "operon_rolestest_nobody")
+
+
+def test_a_column_added_later_stays_hidden_from_support_until_rerun(roles_db):
+    # The README promises new columns on the credential tables are never exposed
+    # by default: support only gets them once the roles script runs again.
+    with _connect_as("migrator") as conn:
+        conn.execute("ALTER TABLE users ADD COLUMN later_column text")
+    try:
+        with (
+            _connect_as("support") as conn,
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+        ):
+            conn.execute("SELECT later_column FROM users")
+        # The app reads the whole table, so it sees the new column right away.
+        with _connect_as("app") as conn:
+            conn.execute("SELECT later_column FROM users")
+
+        with _superuser(ROLES_DB) as conn:
+            db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
+        with _connect_as("support") as conn:
+            assert conn.execute("SELECT later_column FROM users").fetchall() == []
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute("SELECT password_hash FROM users")
+    finally:
+        with _connect_as("migrator") as conn:
+            conn.execute("ALTER TABLE users DROP COLUMN later_column")
+
+
 # Ownership and future tables.
 
 
@@ -231,6 +302,11 @@ def test_rerunning_changes_passwords_and_keeps_permissions(roles_db):
             pytest.raises(psycopg.errors.InsufficientPrivilege),
         ):
             conn.execute("DROP TABLE clients")
+        with (
+            _connect_as("support", new_passwords["support"]) as conn,
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+        ):
+            conn.execute("SELECT password_hash FROM users")
     finally:
         with _superuser(ROLES_DB) as conn:
             db_roles.apply_roles(conn, PASSWORDS, prefix=PREFIX)
@@ -358,7 +434,7 @@ def _migrator_engine():
 def test_create_schema_as_migrator_makes_tables_the_app_can_use(fresh_db):
     engine = _migrator_engine()
     try:
-        created = create_schema.create_schema(engine)
+        created = create_schema.create_schema(engine, support_role=NAMES["support"])
     finally:
         engine.dispose()
     assert set(created) == set(Base.metadata.tables)
@@ -372,6 +448,9 @@ def test_create_schema_as_migrator_makes_tables_the_app_can_use(fresh_db):
             conn.execute("DROP TABLE clients")
     with _connect_as("support", database_url=FRESH_DB_URL) as conn:
         assert conn.execute("SELECT count(*) FROM clients").fetchone() == (1,)
+        # The tables are new, so this only holds because create_schema hides them.
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT password_hash FROM users")
     with _superuser(FRESH_DB) as conn:
         owners = conn.execute(
             "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'"
