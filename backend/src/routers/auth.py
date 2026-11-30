@@ -14,6 +14,7 @@ from src.models import Role, User
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
 
+
 class LoginIn(BaseModel):
     email: str = Field(min_length=1, max_length=320)
     password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD_LENGTH)

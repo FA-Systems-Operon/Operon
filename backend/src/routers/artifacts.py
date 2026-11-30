@@ -77,7 +77,9 @@ def _lock_and_check_inputs(
 
 
 @router.post("", response_model=ArtifactVersionOut, status_code=status.HTTP_201_CREATED)
-def create_artifact(body: ArtifactCreate, db: DbSession, admin: AdminUser) -> ArtifactVersion:
+def create_artifact(
+    body: ArtifactCreate, db: DbSession, admin: AdminUser
+) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
     if db.get(Client, body.client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
