@@ -24,7 +24,7 @@ from src.models import (
     SourceDocument,
     User,
 )
-from src.onboarding_jobs import run_onboarding_job
+from src.onboarding_jobs import run_fields, run_onboarding_job
 from src.schemas import OnboardingJobIn, OnboardingJobOut
 from src.storage import DocumentStorage, get_storage
 
@@ -152,3 +152,5 @@ def _requeue(job: OnboardingJob) -> None:
     job.next_attempt_at = None
     job.started_at = None
     job.finished_at = None
+    for name, value in run_fields(None).items():
+        setattr(job, name, value)

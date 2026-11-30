@@ -14,6 +14,9 @@ class ModelResponse:
     provider: str
     model: str
     duration_ms: int
+    # Token counts as the provider reports them; None when it doesn't (#161).
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class ProviderError(Exception):
