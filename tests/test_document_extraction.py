@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -97,7 +97,7 @@ def test_force_reextracts_and_refreshes_timestamp(
     document = stored_document()
     document_id = document.id
     key = document.storage_key
-    old_timestamp = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    old_timestamp = datetime(2000, 1, 1, tzinfo=UTC)
     db_session.add(
         ExtractedText(
             document_id=document_id, text=saved_text, extracted_at=old_timestamp
@@ -127,7 +127,7 @@ def test_force_failure_preserves_previous_text_and_timestamp(
     document = stored_document()
     document_id = document.id
     key = document.storage_key
-    old_timestamp = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    old_timestamp = datetime(2000, 1, 1, tzinfo=UTC)
     db_session.add(
         ExtractedText(
             document_id=document_id,

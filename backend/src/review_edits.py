@@ -3,7 +3,7 @@
 import re
 import uuid
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -128,7 +128,7 @@ def reject_review_draft(
     draft = _lock_editable_head(db, profile_id, version_id)
     draft.status = ReviewStatus.REJECTED
     draft.rejection_reason = body.reason
-    draft.rejected_at = datetime.now(timezone.utc)
+    draft.rejected_at = datetime.now(UTC)
     draft.rejected_by = rejected_by
     db.flush()
     return draft
@@ -154,7 +154,7 @@ def approve_review_draft(
         status=ReviewStatus.APPROVED,
         data=deepcopy(draft.data),
         approved_by=approved_by,
-        approved_at=datetime.now(timezone.utc),
+        approved_at=datetime.now(UTC),
     )
     db.add(approved)
     db.flush()

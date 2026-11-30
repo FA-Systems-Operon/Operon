@@ -4,7 +4,7 @@ These tests are self-contained — no database or HTTP client needed.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -16,7 +16,7 @@ from src.schemas import (
     PlaybookVersionOut,
 )
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 
 # --- ClientProfileOut ---

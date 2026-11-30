@@ -13,7 +13,7 @@ requests) is frontend/src/AddSources.acceptance.test.tsx.
 
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -127,7 +127,7 @@ def test_job_left_by_a_restart_is_drafted_when_the_api_starts_again(
             .values(
                 status=JobStatus.RUNNING,
                 attempts=1,
-                lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+                lease_expires_at=datetime.now(UTC) - timedelta(seconds=1),
             )
         )
         db_session.commit()
