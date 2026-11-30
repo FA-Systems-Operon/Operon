@@ -33,7 +33,9 @@ Storage = Annotated[DocumentStorage, Depends(get_storage)]
 
 
 @router.get("", response_model=list[SourceDocumentOut])
-def list_documents(client_id: uuid.UUID, db: DbSession, user: RecordUser) -> list[SourceDocument]:
+def list_documents(
+    client_id: uuid.UUID, db: DbSession, user: RecordUser
+) -> list[SourceDocument]:
     """Return all documents belonging to a client."""
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")

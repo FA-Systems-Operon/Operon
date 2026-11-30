@@ -79,10 +79,26 @@ MATRIX = [
     ("POST", "/api/v1/artifacts/{artifact_id}/versions/{version_id}/approve", ADMIN),
     # --- reviews ---------------------------------------------------------------------
     ("GET", "/api/v1/reviews", REVIEWER_GATE),
-    ("GET", "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}", REVIEWER_GATE),
-    ("POST", "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}/edits", REVIEWER_GATE),
-    ("POST", "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}/reject", REVIEWER_GATE),
-    ("POST", "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}/approve", REVIEWER_GATE),
+    (
+        "GET",
+        "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}",
+        REVIEWER_GATE,
+    ),
+    (
+        "POST",
+        "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}/edits",
+        REVIEWER_GATE,
+    ),
+    (
+        "POST",
+        "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}/reject",
+        REVIEWER_GATE,
+    ),
+    (
+        "POST",
+        "/api/v1/reviews/profiles/{profile_id}/versions/{version_id}/approve",
+        REVIEWER_GATE,
+    ),
     # --- audit log -------------------------------------------------------------------
     ("GET", "/api/v1/audit-events", ADMIN),
 ]
@@ -198,14 +214,14 @@ def _api_routes():
 
 def test_every_route_is_listed_in_this_file():
     """Adding an endpoint without adding it to the matrix fails here."""
-    covered = (
-        {(m, p) for m, p, _ in MATRIX}
-        | set(SIGNED_IN_ONLY)
-        | set(PUBLIC)
-    )
+    covered = {(m, p) for m, p, _ in MATRIX} | set(SIGNED_IN_ONLY) | set(PUBLIC)
     declared = {(method, route.path) for method, route in _api_routes()}
-    assert declared - covered == set(), f"routes missing from the matrix: {sorted(declared - covered)}"
-    assert covered - declared == set(), f"matrix rows with no matching route: {sorted(covered - declared)}"
+    assert declared - covered == set(), (
+        f"routes missing from the matrix: {sorted(declared - covered)}"
+    )
+    assert covered - declared == set(), (
+        f"matrix rows with no matching route: {sorted(covered - declared)}"
+    )
 
 
 def test_every_non_public_route_requires_a_session():
@@ -215,7 +231,9 @@ def test_every_non_public_route_requires_a_session():
         if (method, route.path) in public:
             continue
         calls = set(_dependency_calls(route.dependant))
-        assert auth.current_auth in calls, f"{method} {route.path} has no auth dependency"
+        assert auth.current_auth in calls, (
+            f"{method} {route.path} has no auth dependency"
+        )
 
 
 # --- behaviours tied to auth.py ---------------------------------------------------------
