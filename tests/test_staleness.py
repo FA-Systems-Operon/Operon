@@ -5,7 +5,7 @@ act through the real endpoints via `api`.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from src.models import ArtifactVersion, ClientProfileVersion, ReviewStatus
 from src.staleness import is_artifact_stale, mark_stale_for_client_profile
@@ -250,7 +250,7 @@ def test_approve_rechecks_inputs_even_if_status_not_yet_stale(
     # Approve v2 directly in the DB, bypassing mark_stale_*.
     row = db_session.get(ClientProfileVersion, uuid.UUID(v2["id"]))
     row.status = ReviewStatus.APPROVED
-    row.approved_at = datetime.now(timezone.utc)
+    row.approved_at = datetime.now(UTC)
     db_session.commit()
     assert status_of(api, art["artifact_id"]) == "draft"
 

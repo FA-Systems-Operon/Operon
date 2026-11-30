@@ -1,11 +1,12 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, aliased
 
+from src.auth import AdminUser
 from src.db import get_db
 from src.models import (
     Artifact,
@@ -76,7 +77,7 @@ def _lock_and_check_inputs(
 
 
 @router.post("", response_model=ArtifactVersionOut, status_code=status.HTTP_201_CREATED)
-def create_artifact(body: ArtifactCreate, db: DbSession) -> ArtifactVersion:
+def create_artifact(body: ArtifactCreate, db: DbSession, admin: AdminUser) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
     if db.get(Client, body.client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
@@ -105,7 +106,7 @@ def create_artifact(body: ArtifactCreate, db: DbSession) -> ArtifactVersion:
     status_code=status.HTTP_201_CREATED,
 )
 def create_artifact_version(
-    artifact_id: uuid.UUID, body: ArtifactVersionCreate, db: DbSession
+    artifact_id: uuid.UUID, body: ArtifactVersionCreate, db: DbSession, admin: AdminUser
 ) -> ArtifactVersion:
     """Regenerate/edit an artifact as a NEW version (how a stale one is re-reviewed)."""
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
@@ -130,7 +131,7 @@ def create_artifact_version(
 # Declared before "/{artifact_id}/..." routes so "stale" isn't parsed as a UUID.
 @router.get("/stale", response_model=list[ArtifactVersionOut])
 def list_stale_artifacts(
-    db: DbSession, client_id: uuid.UUID | None = None
+    db: DbSession, admin: AdminUser, client_id: uuid.UUID | None = None
 ) -> list[ArtifactVersion]:
     """Stale versions awaiting re-review.
 
@@ -157,7 +158,7 @@ def list_stale_artifacts(
 
 @router.get("/{artifact_id}/versions", response_model=list[ArtifactVersionOut])
 def list_artifact_versions(
-    artifact_id: uuid.UUID, db: DbSession
+    artifact_id: uuid.UUID, db: DbSession, admin: AdminUser
 ) -> list[ArtifactVersion]:
     """Full history, oldest first, including stale and rejected versions."""
     if db.get(Artifact, artifact_id) is None:
@@ -175,7 +176,11 @@ def list_artifact_versions(
     "/{artifact_id}/versions/{version_id}/approve", response_model=ArtifactVersionOut
 )
 def approve_artifact_version(
-    artifact_id: uuid.UUID, version_id: uuid.UUID, body: ApproveIn, db: DbSession
+    artifact_id: uuid.UUID,
+    version_id: uuid.UUID,
+    body: ApproveIn,
+    db: DbSession,
+    admin: AdminUser,
 ) -> ArtifactVersion:
     """Approve an artifact version, but only if its inputs are still current."""
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
@@ -207,7 +212,7 @@ def approve_artifact_version(
 
     version.status = ReviewStatus.APPROVED
     version.approved_by = body.approved_by
-    version.approved_at = datetime.now(timezone.utc)
+    version.approved_at = datetime.now(UTC)
     db.commit()
     db.refresh(version)
     return version

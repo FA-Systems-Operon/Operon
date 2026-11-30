@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
-from src.auth import current_user
+from src.auth import StaffUser
 from src.db import get_db
 from src.models import (
     Client,
@@ -22,7 +22,6 @@ from src.models import (
     JobStatus,
     OnboardingJob,
     SourceDocument,
-    User,
 )
 from src.onboarding_jobs import run_fields, run_onboarding_job
 from src.schemas import OnboardingJobIn, OnboardingJobOut
@@ -44,7 +43,7 @@ def start_onboarding_job(
     storage: Storage,
     background_tasks: BackgroundTasks,
     response: Response,
-    actor: Annotated[User, Depends(current_user)],
+    actor: StaffUser,
 ) -> OnboardingJob:
     """Start a draft from one transcript and one intake document of this client.
 
@@ -119,7 +118,7 @@ def start_onboarding_job(
 
 @router.get("/{job_id}", response_model=OnboardingJobOut)
 def get_onboarding_job(
-    client_id: uuid.UUID, job_id: uuid.UUID, db: DbSession
+    client_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, staff: StaffUser
 ) -> OnboardingJob:
     """Return one of this client's onboarding jobs."""
     job = db.scalar(

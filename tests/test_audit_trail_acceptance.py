@@ -1,7 +1,7 @@
 """AT 4.4 (#72): completed onboarding and review actions leave attributed events."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -25,7 +25,7 @@ def test_onboarding_and_review_record_audit_events(
     uploader_http, uploader = sign_in(Role.REVIEWER)
     reviewer_http, reviewer = sign_in(Role.REVIEWER)
 
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     transcript, intake, started = start_draft(uploader_http, demo_client)
     job = get_job(uploader_http, demo_client, started)
     assert job["status"] == "succeeded", job["error"]
@@ -45,7 +45,7 @@ def test_onboarding_and_review_record_audit_events(
         assert result.status_code == 200, result.text
         decision_version_id = uuid.UUID(result.json()["id"])
         assert decision_version_id == draft_id
-    finished_at = datetime.now(timezone.utc)
+    finished_at = datetime.now(UTC)
 
     upload_events = tuple(
         (

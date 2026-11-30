@@ -8,7 +8,7 @@ import hashlib
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import create_engine, make_url, text
@@ -111,9 +111,9 @@ def storage(tmp_path):
 def signed_in_user(db_session):
     user = User(
         email=f"{uuid.uuid4()}@example.test",
-        display_name="Synthetic reviewer",
+        display_name="Synthetic admin",
         password_hash="unused",
-        role=Role.REVIEWER,
+        role=Role.ADMIN,
     )
     db_session.add(user)
     db_session.commit()
@@ -236,7 +236,7 @@ def _approval_fields() -> dict:
     return {
         "status": ReviewStatus.APPROVED,
         "approved_by": uuid.uuid4(),
-        "approved_at": datetime.now(timezone.utc),
+        "approved_at": datetime.now(UTC),
     }
 
 

@@ -165,7 +165,7 @@ def approve_draft(
 
 
 @router.get("", response_model=list[ReviewInboxItemOut])
-def list_review_inbox(db: DbSession) -> list[ReviewInboxItemOut]:
+def list_review_inbox(db: DbSession, reviewer: ReviewerUser) -> list[ReviewInboxItemOut]:
     """Return the latest version of each profile while it awaits review, newest first.
 
     An older draft with a newer version is superseded, so only the latest counts.
@@ -215,7 +215,7 @@ def list_review_inbox(db: DbSession) -> list[ReviewInboxItemOut]:
     "/profiles/{profile_id}/versions/{version_id}", response_model=ReviewDraftOut
 )
 def get_review_draft(
-    profile_id: uuid.UUID, version_id: uuid.UUID, db: DbSession
+    profile_id: uuid.UUID, version_id: uuid.UUID, db: DbSession, reviewer:ReviewerUser
 ) -> ReviewDraftOut:
     """Return one profile version with its client and that client's documents.
 

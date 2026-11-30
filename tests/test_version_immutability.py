@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -61,16 +61,16 @@ def test_review_fields_can_change(db_session, profile_version):
     db_session.commit()
     profile_version.status = ReviewStatus.APPROVED
     profile_version.approved_by = uuid.uuid4()
-    profile_version.approved_at = datetime.now(timezone.utc)
+    profile_version.approved_at = datetime.now(UTC)
     db_session.commit()
     db_session.refresh(profile_version)
     assert profile_version.status == ReviewStatus.APPROVED
 
 
 def test_approved_at_cannot_be_rewritten(db_session, profile_version):
-    profile_version.approved_at = datetime.now(timezone.utc)
+    profile_version.approved_at = datetime.now(UTC)
     db_session.commit()
-    profile_version.approved_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    profile_version.approved_at = datetime(2000, 1, 1, tzinfo=UTC)
     with pytest.raises(ValueError, match="approved_at"):
         db_session.commit()
     db_session.rollback()
@@ -102,7 +102,7 @@ def test_artifact_provenance_link_is_frozen(
 
 def test_artifact_stale_fields_can_change(db_session, artifact_version):
     artifact_version.status = ReviewStatus.STALE
-    artifact_version.stale_at = datetime.now(timezone.utc)
+    artifact_version.stale_at = datetime.now(UTC)
     artifact_version.stale_reason = "superseded"
     db_session.commit()  # must not raise
 

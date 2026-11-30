@@ -9,11 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from src import auth
-from src.auth import AuthContext, DbSession
+from src.auth import AdminUser, AuthContext, CurrentUser, DbSession
 from src.models import Role, User
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
-
 
 class LoginIn(BaseModel):
     email: str = Field(min_length=1, max_length=320)
@@ -115,7 +114,7 @@ def logout(
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: Annotated[User, Depends(auth.current_user)]) -> User:
+def me(user: CurrentUser) -> User:
     """Who is signed in, and with which role."""
     return user
 
@@ -126,7 +125,7 @@ def me(user: Annotated[User, Depends(auth.current_user)]) -> User:
 def invite_user(
     body: InviteIn,
     db: DbSession,
-    admin: Annotated[User, Depends(auth.require_role(Role.ADMIN))],
+    admin: AdminUser,
 ) -> dict:
     """Admins only. Creates a one-time invite and returns its token once.
 

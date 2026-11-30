@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -118,7 +118,7 @@ def test_force_extraction_refreshes_saved_result(
     uploaded = upload_document(client, demo_client.id)
     document_id = uuid.UUID(uploaded["id"])
     url = document_url(demo_client.id, document_id)
-    old_timestamp = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    old_timestamp = datetime(2000, 1, 1, tzinfo=UTC)
     if already_extracted:
         db_session.add(
             ExtractedText(
