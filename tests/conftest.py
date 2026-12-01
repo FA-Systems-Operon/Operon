@@ -171,6 +171,10 @@ def reviewer_client(sign_in):
     """A TestClient signed in as a reviewer, for endpoints that change drafts."""
     return sign_in(Role.REVIEWER)[0]
 
+@pytest.fixture
+def staff_client(sign_in):
+    http, _ = sign_in(Role.STAFF)
+    return http
 
 @pytest.fixture
 def client_factory(db_session):
@@ -291,10 +295,10 @@ class OperonApi:
     """The HTTP calls the staleness tests act through. Every id argument may be a
     UUID, a str, or None, so ORM rows and JSON responses can be passed alike."""
 
-    def __init__(self, http, reviewer_id):
-        # Signed in as a reviewer: profile approval records the signed-in user.
+    def __init__(self, http, admin_id):
+        # Signed in as a admin: profile approval records the signed-in user.
         self.http = http
-        self.reviewer = str(reviewer_id)
+        self.reviewer = str(admin_id)
 
     @staticmethod
     def _s(value):

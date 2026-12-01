@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from src.auth import AdminUser, RecordUser
+from src.auth import AdminUser, RecordUser, StaffUser
 from src.db import get_db
 from src.models import Client
 from src.schemas import ClientIn, ClientOut
@@ -18,7 +18,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 @router.post("", response_model=ClientOut, status_code=status.HTTP_201_CREATED)
-def create_client(body: ClientIn, db: DbSession, admin: AdminUser) -> Client:
+def create_client(body: ClientIn, db: DbSession, staff:StaffUser) -> Client:
     """Create a new client."""
     client = Client(name=body.name)
     db.add(client)
