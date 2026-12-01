@@ -50,7 +50,6 @@ MATRIX = [
     ("POST", "/api/v1/clients", STAFF_GATE),
     ("GET", "/api/v1/clients", RECORD_GATE),
     ("GET", "/api/v1/clients/{client_id}", RECORD_GATE),
-    
     # --- documents -------------------------------------------------------------------
     ("GET", "/api/v1/clients/{client_id}/documents", RECORD_GATE),
     ("POST", "/api/v1/clients/{client_id}/documents", STAFF_GATE),

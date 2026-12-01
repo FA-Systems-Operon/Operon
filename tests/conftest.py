@@ -385,11 +385,6 @@ def api(sign_in):
     return OperonApi(http, reviewer.id)
 
 @pytest.fixture
-def api(sign_in):
-    http, admin = sign_in(Role.ADMIN)
-    return OperonApi(http, admin.id)
-
-@pytest.fixture
 def make_pair(db_session, stored_document, demo_client):
     """A stored transcript and intake for a client, plus a pending onboarding job
     pinned to them (#36). Returns the OnboardingJob."""
