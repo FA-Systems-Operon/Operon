@@ -384,6 +384,7 @@ def api(sign_in):
     http, reviewer = sign_in(Role.REVIEWER)
     return OperonApi(http, reviewer.id)
 
+
 @pytest.fixture
 def make_pair(db_session, stored_document, demo_client):
     """A stored transcript and intake for a client, plus a pending onboarding job
