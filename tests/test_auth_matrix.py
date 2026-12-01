@@ -42,10 +42,15 @@ OPEN = {("GET", "/health"), ("GET", "/api/v1/status")}  # no auth on these endpo
 MATRIX = [
     # --- auth router -----------------------------------------------------------------
     ("POST", "/api/v1/users/invite", ADMIN),
+    ("GET", "/api/v1/users", ADMIN),
+    ("GET", "/api/v1/users/{user_id}/clients", ADMIN),
+    ("PUT", "/api/v1/users/{user_id}/clients/{client_id}", ADMIN),
+    ("DELETE", "/api/v1/users/{user_id}/clients/{client_id}", ADMIN),
     # --- clients ---------------------------------------------------------------------
     ("POST", "/api/v1/clients", STAFF_GATE),
     ("GET", "/api/v1/clients", RECORD_GATE),
     ("GET", "/api/v1/clients/{client_id}", RECORD_GATE),
+    
     # --- documents -------------------------------------------------------------------
     ("GET", "/api/v1/clients/{client_id}/documents", RECORD_GATE),
     ("POST", "/api/v1/clients/{client_id}/documents", STAFF_GATE),

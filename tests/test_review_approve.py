@@ -175,9 +175,9 @@ def test_changing_a_draft_needs_a_signed_in_reviewer(
 
 
 def test_approve_marks_artifacts_from_older_versions_stale(
-    db_session, demo_client, draft, admin
+    db_session, demo_client, draft, reviewer
 ):
-    http, _ = admin
+    http, _ = reviewer
     # Make the draft profile's v1 approved and build an artifact from it.
     v1 = versions(db_session, draft.client_profile_id)[0]
     v1.status = ReviewStatus.APPROVED

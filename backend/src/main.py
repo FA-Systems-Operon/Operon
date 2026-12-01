@@ -120,7 +120,7 @@ def check_ollama():
 
 
 @app.get("/api/v1/status")
-def status():
+def status(admin: AdminUser):
     """Shows whether the database and Ollama can be reached from this container."""
     return {"api": "ok", "db": check_db(), "ollama": check_ollama()}
 
