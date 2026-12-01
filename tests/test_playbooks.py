@@ -196,13 +196,13 @@ def test_latest_approved_is_highest_version_not_latest_approval(
     """Approving an older version later must not roll the current record back."""
     v1 = playbook_factory()
     pid = v1.playbook_id
-    v2 = client.put(f"/api/v1/playbooks/{pid}", json={"n": 2}).json()
-    v3 = client.put(f"/api/v1/playbooks/{pid}", json={"n": 3}).json()
+    v2 = api.http.put(f"/api/v1/playbooks/{pid}", json={"n": 2}).json()
+    v3 = api.hhtp.put(f"/api/v1/playbooks/{pid}", json={"n": 3}).json()
 
     api.approve_playbook(pid, v3["id"])
     api.approve_playbook(pid, v2["id"])  # approved afterwards, but older
 
-    response = client.get(f"/api/v1/playbooks/{pid}/latest-approved")
+    response = api.http.get(f"/api/v1/playbooks/{pid}/latest-approved")
 
     assert response.json()["id"] == v3["id"]
 

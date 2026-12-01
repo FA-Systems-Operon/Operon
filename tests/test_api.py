@@ -25,8 +25,8 @@ def test_health():
     assert response.json() == {"status": "ok"}
 
 
-def test_status_reports_db_and_ollama():
-    response = client.get("/api/v1/status")
+def test_status_reports_db_and_ollama(admin_http):
+    response = admin_http.get("/api/v1/status")
     assert response.status_code == 200
     body = response.json()
     assert body["api"] == "ok"
