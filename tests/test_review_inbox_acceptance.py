@@ -82,7 +82,7 @@ def test_inbox_lists_the_awaiting_draft_with_client_name_and_time(
         for item in open_inbox(reviewer_client)
         if item["client_name"] != "Plateau Basements"
     ]
-    approved = staff_client.post(
+    approved = reviewer_client.post(
         f"/api/v1/client-profiles/{acme['client_profile_id']}/versions/{acme['version_id']}/approve",
     )
     assert approved.status_code == 200, approved.text
