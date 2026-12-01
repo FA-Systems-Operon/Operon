@@ -105,7 +105,7 @@ def test_approve_playbook_version(api, playbook_factory):
     body = response.json()
     assert body["version"]["id"] == str(v1.id)
     assert body["version"]["status"] == "approved"
-    assert body["version"]["approved_by"] == api.reviewer
+    assert body["version"]["approved_by"] == api.admin
     assert body["version"]["approved_at"] is not None
     assert body["newly_stale_artifact_version_ids"] == []
 

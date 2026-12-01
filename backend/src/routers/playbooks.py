@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.auth import AdminUser
+from src.auth import AdminUser, ReviewerUser, StaffUser
 from src.db import get_db
 from src.models import Playbook, PlaybookVersion, ReviewStatus
 from src.schemas import ApproveIn, PlaybookApprovalOut, PlaybookVersionOut
@@ -24,7 +24,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 @router.post("", response_model=PlaybookVersionOut, status_code=status.HTTP_201_CREATED)
-def create_playbook(db: DbSession, admin: AdminUser) -> PlaybookVersion:
+def create_playbook(db: DbSession, staff:StaffUser) -> PlaybookVersion:
     """Create a new playbook and its first version."""
     playbook = Playbook()
     db.add(playbook)
@@ -43,7 +43,7 @@ def create_playbook(db: DbSession, admin: AdminUser) -> PlaybookVersion:
 
 @router.put("/{playbook_id}", response_model=PlaybookVersionOut)
 def update_playbook(
-    playbook_id: uuid.UUID, data: dict, db: DbSession, admin: AdminUser
+    playbook_id: uuid.UUID, data: dict, db: DbSession, reviewer: ReviewerUser
 ) -> PlaybookVersion:
     """Create a new immutable version of a playbook instead of overwriting."""
     playbook = db.get(Playbook, playbook_id)
@@ -64,7 +64,7 @@ def update_playbook(
 
 @router.get("/{playbook_id}/versions", response_model=list[PlaybookVersionOut])
 def list_playbook_versions(
-    playbook_id: uuid.UUID, db: DbSession, admin: AdminUser
+    playbook_id: uuid.UUID, db: DbSession, reviewer:ReviewerUser
 ) -> list[PlaybookVersion]:
     """Return all versions of a playbook, oldest first."""
     playbook = db.get(Playbook, playbook_id)
@@ -76,7 +76,7 @@ def list_playbook_versions(
 
 @router.get("/{playbook_id}/latest-approved", response_model=PlaybookVersionOut)
 def latest_approved_playbook(
-    playbook_id: uuid.UUID, db: DbSession, admin: AdminUser
+    playbook_id: uuid.UUID, db: DbSession, reviewer:ReviewerUser
 ) -> PlaybookVersion:
     """Return the highest approved version number, regardless of approval time."""
     if db.get(Playbook, playbook_id) is None:
@@ -95,7 +95,7 @@ def approve_playbook_version(
     version_id: uuid.UUID,
     body: ApproveIn,
     db: DbSession,
-    admin: AdminUser,
+    reviewer:ReviewerUser,
 ) -> PlaybookApprovalOut:
     """approve and mark artifacts from older versions as stale
     get a lock using FOR UPDATE to avoid modifications
