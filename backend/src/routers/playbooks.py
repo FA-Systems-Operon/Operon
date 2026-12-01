@@ -116,7 +116,7 @@ def approve_playbook_version(
         raise HTTPException(status.HTTP_409_CONFLICT, "Version is already approved")
 
     version.status = ReviewStatus.APPROVED
-    version.approved_by = body.approved_by
+    version.approved_by = reviewer.id
     version.approved_at = datetime.now(UTC)
     db.flush()
 

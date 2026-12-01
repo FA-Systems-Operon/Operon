@@ -216,7 +216,7 @@ def approve_artifact_version(
         )
 
     version.status = ReviewStatus.APPROVED
-    version.approved_by = body.approved_by
+    version.approved_by = reviewer.id
     version.approved_at = datetime.now(UTC)
     db.commit()
     db.refresh(version)
