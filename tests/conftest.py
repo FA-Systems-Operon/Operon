@@ -300,7 +300,8 @@ class OperonApi:
     def __init__(self, http, admin_id):
         # Signed in as a admin: profile approval records the signed-in user.
         self.http = http
-        self.reviewer = str(admin_id)
+        self.admin = str(admin_id)
+        self.reviewer = self.admin
 
     @staticmethod
     def _s(value):
@@ -383,6 +384,10 @@ def api(sign_in):
     http, reviewer = sign_in(Role.REVIEWER)
     return OperonApi(http, reviewer.id)
 
+@pytest.fixture
+def api(sign_in):
+    http, admin = sign_in(Role.ADMIN)
+    return OperonApi(http, admin.id)
 
 @pytest.fixture
 def make_pair(db_session, stored_document, demo_client):

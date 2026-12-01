@@ -7,8 +7,15 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from src.config import settings
 from src.main import app, check_db, check_ollama
+from src.models import Role
 
 client = TestClient(app)
+
+@pytest.fixture
+def admin_http(sign_in):
+    """A client that really logged in as an admin (cookie + CSRF header)."""
+    http, _ = sign_in(Role.ADMIN)
+    return http
 
 
 def test_health():
@@ -26,10 +33,17 @@ def test_status_reports_db_and_ollama():
     assert "ollama" in body
     assert "status" in body["ollama"]
 
+def test_ollama_test_requires_login():
+    assert client.get("/api/v1/ollama/test").status_code == 401
 
-def test_ollama_test_requires_model(monkeypatch):
+@pytest.mark.parametrize("role", [Role.STAFF, Role.REVIEWER, Role.VIEWER])
+def test_ollama_test_is_admin_only(sign_in, role):
+    http, _ = sign_in(role)
+    assert http.get("/api/v1/ollama/test").status_code == 403
+
+def test_ollama_test_requires_model(monkeypatch, admin_http):
     monkeypatch.setattr(settings, "OLLAMA_MODEL", "")
-    response = client.get("/api/v1/ollama/test")
+    response = admin_http.get("/api/v1/ollama/test")
     assert response.status_code == 503
 
 
@@ -85,26 +99,26 @@ def test_check_ollama_http_error(fake_ollama):
     assert info["status"].startswith("error:")
 
 
-def test_ollama_test_success(fake_ollama):
+def test_ollama_test_success(fake_ollama, admin_http):
     fake_ollama(lambda request: httpx.Response(200, json={"response": "hello there"}))
-    response = client.get("/api/v1/ollama/test")
+    response = admin_http.get("/api/v1/ollama/test")
     assert response.status_code == 200
     assert response.json() == {"model": "llama3", "response": "hello there"}
 
 
-def test_ollama_test_http_status_error(fake_ollama):
+def test_ollama_test_http_status_error(fake_ollama, admin_http):
     fake_ollama(lambda request: httpx.Response(404, text="model not found"))
-    response = client.get("/api/v1/ollama/test")
+    response = admin_http.get("/api/v1/ollama/test")
     assert response.status_code == 503
     detail = response.json()["detail"]
     assert detail["ollama_status"] == 404
     assert detail["ollama_body"] == "model not found"
 
 
-def test_ollama_test_http_error(fake_ollama):
+def test_ollama_test_http_error(fake_ollama, admin_http):
     def handler(request):
         raise httpx.ConnectError("offline", request=request)
 
     fake_ollama(handler)
-    response = client.get("/api/v1/ollama/test")
+    response = admin_http.get("/api/v1/ollama/test")
     assert response.status_code == 503
