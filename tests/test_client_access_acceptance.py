@@ -16,7 +16,7 @@ is the end-to-end story.
 from types import SimpleNamespace
 
 import pytest
-from tests.test_client_scope import docs, profile, review
+from tests.test_client_scope import counts, docs, profile, review
 from tests.test_onboarding_jobs import (
     SourceAwareProvider,
     combined_draft,
@@ -165,3 +165,62 @@ def test_criterion_1_user_a_cannot_open_the_audit_log(story):
     for http in (story.a.staff, story.a.reviewer):
         response = http.get(AUDIT)
         assert response.status_code == 403, response.text
+
+
+def records(team):
+    """One URL per kind of the client's records, as (role allowed to open it, URL)."""
+    return [
+        ("staff", f"/api/v1/clients/{team.client_id}"),
+        ("reviewer", f"/api/v1/clients/{team.client_id}"),
+        ("reviewer", docs(team)),
+        ("reviewer", f"{docs(team)}/{team.transcript_id}"),
+        ("reviewer", f"{docs(team)}/{team.transcript_id}/text"),
+        ("staff", f"/api/v1/clients/{team.client_id}/onboarding-jobs/{team.job_id}"),
+        ("reviewer", f"{profile(team)}/versions"),
+        ("reviewer", review(team)),
+    ]
+
+
+def test_criterion_2_client_b_records_opened_by_id_are_not_found(story):
+    for who, url in records(story.b):
+        # The record exists: the admin opens it.
+        assert story.admin.get(url).status_code == 200, url
+        response = getattr(story.a, who).get(url)
+        assert response.status_code == 404, (who, url, response.text)
+
+
+def test_criterion_2_client_b_ids_under_client_a_paths_are_not_found(story):
+    """An assigned client or profile in the path must not unlock B's records."""
+    a, b = story.a, story.b
+    job = f"/api/v1/clients/{a.client_id}/onboarding-jobs/{b.job_id}"
+    draft = f"/api/v1/reviews/profiles/{a.profile_id}/versions/{b.draft_id}"
+
+    assert a.staff.get(job).status_code == 404
+    assert a.reviewer.get(draft).status_code == 404
+
+
+def test_criterion_2_user_a_cannot_change_client_b_draft(story, db_session):
+    a, b = story.a, story.b
+    draft_before = story.admin.get(review(b)).json()["version"]
+    before = counts(db_session)
+    attempts = [
+        ("POST", f"{review(b)}/edits", {"changes": {"name": "Wrong client"}}),
+        ("POST", f"{review(b)}/reject", {"reason": "Wrong client."}),
+        ("POST", f"{review(b)}/approve", None),
+        ("POST", f"{profile(b)}/versions/{b.draft_id}/approve", None),
+        ("PUT", profile(b), {"name": "Wrong client"}),
+        # B's draft under A's own profile.
+        (
+            "POST",
+            f"/api/v1/reviews/profiles/{a.profile_id}/versions/{b.draft_id}/approve",
+            None,
+        ),
+    ]
+
+    for method, url, body in attempts:
+        response = a.reviewer.request(method, url, json=body)
+        assert response.status_code == 404, (method, url, response.text)
+
+    db_session.expire_all()
+    assert counts(db_session) == before
+    assert story.admin.get(review(b)).json()["version"] == draft_before
