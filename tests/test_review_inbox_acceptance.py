@@ -72,14 +72,14 @@ def evidence(draft):
 
 
 def test_inbox_lists_the_awaiting_draft_with_client_name_and_time(
-    client, client_factory, staff_client
+    client_factory, staff_client, reviewer_client
 ):
     awaiting = client_factory("Plateau Basements")
     job = generate_draft(staff_client, awaiting)
     generate_draft(staff_client, client_factory("Acme Plumbing"))
     [acme] = [
         item
-        for item in open_inbox(client)
+        for item in open_inbox(reviewer_client)
         if item["client_name"] != "Plateau Basements"
     ]
     approved = staff_client.post(
@@ -92,14 +92,14 @@ def test_inbox_lists_the_awaiting_draft_with_client_name_and_time(
     )
     assert placeholder.status_code == 201, placeholder.text
 
-    [item] = open_inbox(client)
+    [item] = open_inbox(reviewer_client)
 
     assert item["client_name"] == "Plateau Basements"
     assert item["client_id"] == str(awaiting.id)
     assert item["version_id"] == job["result_version_id"]
     assert item["status"] == "draft"
     # The time shown is when the job saved the draft, not when the client was added.
-    saved = open_draft(client, item)
+    saved = open_draft(reviewer_client, item)
     assert item["created_at"] == saved["version"]["created_at"]
     created = datetime.fromisoformat(saved["client"]["created_at"])
     assert datetime.fromisoformat(item["created_at"]) > created
