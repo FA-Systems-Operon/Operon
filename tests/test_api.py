@@ -11,6 +11,7 @@ from src.models import Role
 
 client = TestClient(app)
 
+
 @pytest.fixture
 def admin_http(sign_in):
     """A client that really logged in as an admin (cookie + CSRF header)."""
@@ -33,13 +34,16 @@ def test_status_reports_db_and_ollama():
     assert "ollama" in body
     assert "status" in body["ollama"]
 
+
 def test_ollama_test_requires_login():
     assert client.get("/api/v1/ollama/test").status_code == 401
+
 
 @pytest.mark.parametrize("role", [Role.STAFF, Role.REVIEWER, Role.VIEWER])
 def test_ollama_test_is_admin_only(sign_in, role):
     http, _ = sign_in(role)
     assert http.get("/api/v1/ollama/test").status_code == 403
+
 
 def test_ollama_test_requires_model(monkeypatch, admin_http):
     monkeypatch.setattr(settings, "OLLAMA_MODEL", "")
