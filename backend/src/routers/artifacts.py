@@ -78,7 +78,7 @@ def _lock_and_check_inputs(
 
 @router.post("", response_model=ArtifactVersionOut, status_code=status.HTTP_201_CREATED)
 def create_artifact(
-    body: ArtifactCreate, db: DbSession, reviewer:ReviewerUser
+    body: ArtifactCreate, db: DbSession, reviewer: ReviewerUser
 ) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
     if db.get(Client, body.client_id) is None:
@@ -108,7 +108,10 @@ def create_artifact(
     status_code=status.HTTP_201_CREATED,
 )
 def create_artifact_version(
-    artifact_id: uuid.UUID, body: ArtifactVersionCreate, db: DbSession, reviewer:ReviewerUser
+    artifact_id: uuid.UUID,
+    body: ArtifactVersionCreate,
+    db: DbSession,
+    reviewer: ReviewerUser,
 ) -> ArtifactVersion:
     """Regenerate/edit an artifact as a NEW version (how a stale one is re-reviewed)."""
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
@@ -133,7 +136,7 @@ def create_artifact_version(
 # Declared before "/{artifact_id}/..." routes so "stale" isn't parsed as a UUID.
 @router.get("/stale", response_model=list[ArtifactVersionOut])
 def list_stale_artifacts(
-    db: DbSession, reviewer:ReviewerUser, client_id: uuid.UUID | None = None
+    db: DbSession, reviewer: ReviewerUser, client_id: uuid.UUID | None = None
 ) -> list[ArtifactVersion]:
     """Stale versions awaiting re-review.
 
@@ -160,7 +163,7 @@ def list_stale_artifacts(
 
 @router.get("/{artifact_id}/versions", response_model=list[ArtifactVersionOut])
 def list_artifact_versions(
-    artifact_id: uuid.UUID, db: DbSession, reviewer:ReviewerUser
+    artifact_id: uuid.UUID, db: DbSession, reviewer: ReviewerUser
 ) -> list[ArtifactVersion]:
     """Full history, oldest first, including stale and rejected versions."""
     if db.get(Artifact, artifact_id) is None:
@@ -182,7 +185,7 @@ def approve_artifact_version(
     version_id: uuid.UUID,
     body: ApproveIn,
     db: DbSession,
-    reviewer:ReviewerUser,
+    reviewer: ReviewerUser,
 ) -> ArtifactVersion:
     """Approve an artifact version, but only if its inputs are still current."""
     artifact = db.get(Artifact, artifact_id, with_for_update=True)

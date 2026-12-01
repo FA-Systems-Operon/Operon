@@ -171,10 +171,12 @@ def reviewer_client(sign_in):
     """A TestClient signed in as a reviewer, for endpoints that change drafts."""
     return sign_in(Role.REVIEWER)[0]
 
+
 @pytest.fixture
 def staff_client(sign_in):
     http, _ = sign_in(Role.STAFF)
     return http
+
 
 @pytest.fixture
 def client_factory(db_session):

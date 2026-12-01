@@ -6,7 +6,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 import src.models  # noqa: F401  (importing registers the tables on Base.metadata)
-from src.auth import AdminUser
 from src.ai import (
     ProviderConfigError,
     ProviderError,
@@ -14,6 +13,7 @@ from src.ai import (
     get_provider,
 )
 from src.ai.ollama import OllamaProvider
+from src.auth import AdminUser
 from src.config import settings
 from src.db import Base, engine
 from src.logging_config import configure_logging
@@ -126,7 +126,7 @@ def status():
 
 
 @app.get("/api/v1/ollama/test")
-def ollama_test( admin: AdminUser, prompt: str = "Say hello."):
+def ollama_test(admin: AdminUser, prompt: str = "Say hello."):
     """Sends one prompt to the model to prove Ollama is usable."""
     try:
         reply = get_provider().generate(prompt)

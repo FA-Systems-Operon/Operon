@@ -19,7 +19,6 @@ import uuid
 from collections import defaultdict
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -38,7 +37,7 @@ RECORD_GATE = frozenset({"admin", "reviewer", "staff"})  # RecordUser
 
 ROLES = ["viewer", "staff", "reviewer", "admin"]
 
-OPEN = {("GET", "/health"), ("GET", "/api/v1/status")} #no auth on these endpoints
+OPEN = {("GET", "/health"), ("GET", "/api/v1/status")}  # no auth on these endpoints
 # (method, route template exactly as FastAPI declares it, roles allowed)
 MATRIX = [
     # --- auth router -----------------------------------------------------------------
@@ -72,13 +71,21 @@ MATRIX = [
     ("PUT", "/api/v1/playbooks/{playbook_id}", REVIEWER_GATE),
     ("GET", "/api/v1/playbooks/{playbook_id}/versions", REVIEWER_GATE),
     ("GET", "/api/v1/playbooks/{playbook_id}/latest-approved", REVIEWER_GATE),
-    ("POST", "/api/v1/playbooks/{playbook_id}/versions/{version_id}/approve", REVIEWER_GATE),
+    (
+        "POST",
+        "/api/v1/playbooks/{playbook_id}/versions/{version_id}/approve",
+        REVIEWER_GATE,
+    ),
     # --- artifacts (admin only) ------------------------------------------------------
     ("POST", "/api/v1/artifacts", REVIEWER_GATE),
     ("POST", "/api/v1/artifacts/{artifact_id}/versions", REVIEWER_GATE),
     ("GET", "/api/v1/artifacts/{artifact_id}/versions", REVIEWER_GATE),
     ("GET", "/api/v1/artifacts/stale", REVIEWER_GATE),
-    ("POST", "/api/v1/artifacts/{artifact_id}/versions/{version_id}/approve", REVIEWER_GATE),
+    (
+        "POST",
+        "/api/v1/artifacts/{artifact_id}/versions/{version_id}/approve",
+        REVIEWER_GATE,
+    ),
     # --- reviews ---------------------------------------------------------------------
     ("GET", "/api/v1/reviews", REVIEWER_GATE),
     (
@@ -157,12 +164,15 @@ def client_as(db_session):
 def anon_client(db_session):
     return TestClient(app, raise_server_exceptions=False)
 
-#fake ollama
+
+# fake ollama
 @pytest.fixture(autouse=True)
 def no_real_model_calls(monkeypatch):
     def fail_fast():
         raise ProviderConfigError("stubbed in tests")
+
     monkeypatch.setattr("src.main.get_provider", fail_fast)
+
 
 # --- the matrix -------------------------------------------------------------------------
 
@@ -220,6 +230,8 @@ def _declared_routes() -> set[tuple[str, str]]:
         for method in operations
         if method in HTTP_METHODS
     }
+
+
 def test_every_route_is_listed_in_this_file():
     """Adding an endpoint without adding it to the matrix fails here."""
     covered = {(m, p) for m, p, _ in MATRIX} | set(SIGNED_IN_ONLY) | set(PUBLIC) | OPEN
@@ -230,6 +242,7 @@ def test_every_route_is_listed_in_this_file():
     assert covered - declared == set(), (
         f"matrix rows with no matching route: {sorted(covered - declared)}"
     )
+
 
 # --- behaviours tied to auth.py ---------------------------------------------------------
 
@@ -274,7 +287,9 @@ def test_safe_methods_do_not_need_csrf(client_as):
 def test_deactivated_user_loses_access_immediately(client_as, db_session):
     admin = client_as("admin")
     assert admin.get("/api/v1/me").status_code == 200
-    user = db_session.execute(select(User).where(User.email == admin.email)).scalar_one()
+    user = db_session.execute(
+        select(User).where(User.email == admin.email)
+    ).scalar_one()
     user.is_active = False
     db_session.commit()
     assert admin.get("/api/v1/me").status_code == 401
@@ -283,7 +298,9 @@ def test_deactivated_user_loses_access_immediately(client_as, db_session):
 def test_role_change_applies_on_next_request(client_as, db_session):
     viewer = client_as("viewer")
     assert viewer.get("/api/v1/clients").status_code == 403
-    user = db_session.execute(select(User).where(User.email == viewer.email)).scalar_one()
+    user = db_session.execute(
+        select(User).where(User.email == viewer.email)
+    ).scalar_one()
     user.role = Role.ADMIN
     db_session.commit()
     assert viewer.get("/api/v1/clients").status_code == 200  # no new login needed
