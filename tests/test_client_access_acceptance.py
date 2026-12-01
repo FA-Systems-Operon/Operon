@@ -224,3 +224,39 @@ def test_criterion_2_user_a_cannot_change_client_b_draft(story, db_session):
     db_session.expire_all()
     assert counts(db_session) == before
     assert story.admin.get(review(b)).json()["version"] == draft_before
+
+
+def test_criterion_3_admin_sees_both_clients(story):
+    admin, a, b = story.admin, story.a, story.b
+
+    clients = admin.get("/api/v1/clients").json()
+    inbox = admin.get("/api/v1/reviews").json()
+    audit = admin.get(AUDIT)
+
+    assert {c["id"] for c in clients} == {a.client_id, b.client_id}
+    assert {item["version_id"] for item in inbox} == {a.draft_id, b.draft_id}
+    for team in (a, b):
+        documents = admin.get(docs(team)).json()
+        assert {d["id"] for d in documents} == {team.transcript_id, team.intake_id}
+        draft = admin.get(review(team)).json()
+        assert draft["client"]["id"] == team.client_id
+    # Both clients' grants, uploads and jobs are in the log.
+    assert audit.status_code == 200, audit.text
+    logged = {event["client_id"] for event in audit.json()["items"]}
+    assert {a.client_id, b.client_id} <= logged
+
+
+def test_revoking_access_removes_client_a_from_user_a(story):
+    admin, a, b = story.admin, story.a, story.b
+    for user in (a.staff_user, a.reviewer_user):
+        revoked = admin.delete(f"/api/v1/users/{user.id}/clients/{a.client_id}")
+        assert revoked.status_code == 204, revoked.text
+
+    for http in (a.staff, a.reviewer):
+        assert http.get("/api/v1/clients").json() == []
+    assert a.reviewer.get("/api/v1/reviews").json() == []
+    for who, url in records(a):
+        response = getattr(a, who).get(url)
+        assert response.status_code == 404, (who, url, response.text)
+    # Client B's team keeps its access.
+    assert [c["id"] for c in b.reviewer.get("/api/v1/clients").json()] == [b.client_id]
