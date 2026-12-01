@@ -43,10 +43,9 @@ def ensure_client_access(
 def _ensure_parent_access(
     db: Session, user: User, client_id: uuid.UUID | None, detail: str
 ) -> None:
-    # A missing record gives non-admins the same 404 as an unassigned client.
-    # Admins fall through, so the route reports a missing record as before.
-    if user.role == Role.ADMIN:
-        return
+    # Callers return early for admins, so the route reports a missing record to them
+    # as before. Non-admins get the same 404 for a missing record as for an
+    # unassigned client.
     if client_id is None or not can_access_client(db, user, client_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail)
 
