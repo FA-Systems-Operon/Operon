@@ -16,6 +16,7 @@ is the end-to-end story.
 from types import SimpleNamespace
 
 import pytest
+from tests.test_client_scope import docs, profile, review
 from tests.test_onboarding_jobs import (
     SourceAwareProvider,
     combined_draft,
@@ -89,3 +90,78 @@ def test_each_team_is_assigned_to_its_own_client_only(story):
     # Each client has its own documents, job and draft.
     assert story.a.draft_id != story.b.draft_id
     assert story.a.transcript_id != story.b.transcript_id
+
+
+AUDIT = "/api/v1/audit-events"
+
+
+def identifiers(team):
+    """Everything that would show a record of this client: its name and every ID."""
+    return {
+        team.name,
+        team.client_id,
+        team.transcript_id,
+        team.intake_id,
+        team.job_id,
+        team.profile_id,
+        team.draft_id,
+    }
+
+
+def views(team):
+    """Every view of the team's own data, as (who, what, response), for the roles
+    whose gate allows it: jobs are staff-only, profiles and reviews reviewer-only.
+    Jobs and profiles have no list endpoint, so they are opened by ID."""
+    staff, reviewer = team.staff, team.reviewer
+    job = f"/api/v1/clients/{team.client_id}/onboarding-jobs/{team.job_id}"
+    return [
+        ("staff", "client list", staff.get("/api/v1/clients")),
+        ("reviewer", "client list", reviewer.get("/api/v1/clients")),
+        ("staff", "documents", staff.get(docs(team))),
+        ("reviewer", "documents", reviewer.get(docs(team))),
+        ("staff", "job", staff.get(job)),
+        ("reviewer", "profile versions", reviewer.get(f"{profile(team)}/versions")),
+        ("reviewer", "review inbox", reviewer.get("/api/v1/reviews")),
+        ("reviewer", "review draft", reviewer.get(review(team))),
+    ]
+
+
+def test_criterion_1_user_a_sees_only_client_a(story):
+    a = story.a
+    seen = {(who, what): response for who, what, response in views(a)}
+    for (who, what), response in seen.items():
+        assert response.status_code == 200, (who, what, response.text)
+    body = {key: response.json() for key, response in seen.items()}
+
+    for who in ("staff", "reviewer"):
+        assert [c["id"] for c in body[who, "client list"]] == [a.client_id]
+        assert {d["id"] for d in body[who, "documents"]} == {
+            a.transcript_id,
+            a.intake_id,
+        }
+    assert {v["client_profile_id"] for v in body["reviewer", "profile versions"]} == {
+        a.profile_id
+    }
+    assert body["staff", "job"]["client_id"] == a.client_id
+    assert [item["version_id"] for item in body["reviewer", "review inbox"]] == [
+        a.draft_id
+    ]
+    draft = body["reviewer", "review draft"]
+    assert draft["client"]["id"] == a.client_id
+    assert {d["id"] for d in draft["documents"]} == {a.transcript_id, a.intake_id}
+
+
+def test_criterion_1_no_view_of_user_a_mentions_client_b(story):
+    """A stricter check than the lists above: none of Client B's IDs, nor its name,
+    appears anywhere in any response User A gets."""
+    for who, what, response in views(story.a):
+        assert response.status_code == 200, (who, what, response.text)
+        leaked = {value for value in identifiers(story.b) if value in response.text}
+        assert not leaked, (who, what, leaked)
+
+
+def test_criterion_1_user_a_cannot_open_the_audit_log(story):
+    """The audit log is admin-only (#71), so it shows User A nothing at all."""
+    for http in (story.a.staff, story.a.reviewer):
+        response = http.get(AUDIT)
+        assert response.status_code == 403, response.text
