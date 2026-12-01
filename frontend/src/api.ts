@@ -230,6 +230,8 @@ export type AuditAction =
   | 'edit'
   | 'approve'
   | 'reject'
+  | 'client_access_granted'
+  | 'client_access_revoked'
 
 // One recorded action (#71). The names after object_id are filled in by the API when
 // the object can still be found, and are null otherwise.

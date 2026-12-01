@@ -149,3 +149,18 @@ test('labels fall back to the raw value for unknown actions and objects', () => 
   expect(describeObject(event({ object_type: 'source_document', document_filename: null }))).toBe('Document')
   expect(describeObject(event({ object_type: 'playbook' }))).toBe('playbook')
 })
+
+
+test.each([
+  ['client_access_granted', 'Granted client access'],
+  ['client_access_revoked', 'Revoked client access'],
+])('shows a readable label for %s', async (action, label) => {
+  mockFetch(reply(200, {
+    items: [event({ action, object_type: 'client', version_id: null, version_number: null })],
+    next_cursor: null,
+  }))
+  render(<AuditLogPage user={ADMIN} />)
+
+  expect(await screen.findByRole('cell', { name: label })).toBeInTheDocument()
+  expect(screen.getByRole('cell', { name: 'Plateau Basements' })).toBeInTheDocument()
+})

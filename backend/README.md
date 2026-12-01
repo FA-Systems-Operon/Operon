@@ -163,24 +163,66 @@ In production nobody, including the app, uses the Postgres superuser day to day.
 |---|---|---|
 | `operon_migrator` | Whoever applies `migrations/*.sql` | Create, alter and drop tables (owns them) |
 | `operon_app` | The backend (`DATABASE_URL`) | Read, insert, update and delete rows only |
-| `operon_support` | A named person investigating a problem | Read only |
+| `operon_support` | A named person investigating a problem | Read only, except stored credentials |
 
-Run it as the superuser, once per database and again whenever a password changes.
-It's safe to rerun:
+`compose.prod.yaml` connects the backend as `operon_app` and sets
+`AUTO_CREATE_TABLES=false`, because that role can't create the tables at startup.
+`src/create_schema.py` creates them instead, as `operon_migrator`.
+
+### First production setup
+
+Put the passwords in the server's `.env` (see `.env.example`), each one different,
+then:
 
 ```bash
+# 1. Start only the database.
+docker compose -f compose.prod.yaml up -d postgres
+
+# 2. Create the roles, as the superuser. Rerun whenever a password changes.
 export ADMIN_DATABASE_URL='postgresql://operon_user:<superuser password>@postgres:5432/operon_prod'
-export OPERON_MIGRATOR_PASSWORD=... OPERON_APP_PASSWORD=... OPERON_SUPPORT_PASSWORD=...
-docker compose -f compose.prod.yaml exec \
+docker compose -f compose.prod.yaml run --rm \
   -e ADMIN_DATABASE_URL -e OPERON_MIGRATOR_PASSWORD \
   -e OPERON_APP_PASSWORD -e OPERON_SUPPORT_PASSWORD \
   backend python -m src.db_roles
+
+# 3. Create the tables, as the migrator.
+export MIGRATOR_DATABASE_URL='postgresql://operon_migrator:<migrator password>@postgres:5432/operon_prod'
+docker compose -f compose.prod.yaml run --rm -e MIGRATOR_DATABASE_URL \
+  backend python -m src.create_schema
+
+# 4. Start everything.
+docker compose -f compose.prod.yaml up -d
 ```
 
-It also moves existing tables to `operon_migrator`. Apply SQL migrations as
-`operon_migrator`, not the superuser: tables it creates automatically get the right
-permissions for the other two roles. If the superuser creates a table by mistake,
-rerun the script. Who holds each password is in the access policy on the wiki.
+Both scripts are safe to rerun. On a database that already has tables (made by the
+superuser before #214), step 2 moves them to `operon_migrator`, and step 3 does
+nothing.
+
+### Changing the schema later
+
+- **New table:** deploy the new code, then rerun step 3.
+- **Changed columns:** apply the SQL file as `operon_migrator`, not the superuser,
+  so the other two roles get access to anything it creates:
+
+  ```bash
+  docker compose -f compose.prod.yaml exec -T postgres \
+    psql -v ON_ERROR_STOP=1 -U operon_migrator -d operon_prod < backend/migrations/<file>.sql
+  ```
+
+If the superuser creates a table by mistake, rerun step 2.
+
+`operon_support` can't read stored credentials: `users.password_hash`,
+`sessions.token_hash`, `sessions.csrf_token_hash` and `invitations.token_hash`
+(`SECRET_COLUMNS` in `src/db_roles.py`). The app still can, to sign people in.
+Because of this, `SELECT *` on those three tables is refused for support: list the
+columns instead. A column added to them later stays hidden from support until
+step 2 or 3 is rerun.
+
+Note that inside the `postgres` container, `psql` doesn't ask for a password, so
+anyone who can run `docker` on the production server can connect as any role,
+including the superuser. Shell access to that server must be limited to the same
+named people. Who holds each password and server login is in the access policy on
+the wiki.
 
 ## Document kind and client list (#35)
 
@@ -749,3 +791,46 @@ The frontend page is `#/audit`, linked as **Audit log** in the top bar for admin
 
 For an existing database, apply
 `backend/migrations/010_add_audit_events_created_at_index.sql` after 008.
+
+## Client access administration (#148)
+
+All four endpoints require a signed-in admin. Signed-out requests receive 401;
+reviewers and viewers receive 403. PUT and DELETE also require the existing
+session cookie and matching X-CSRF-Token header.
+
+| Method | Path | Successful response |
+| --- | --- | --- |
+| GET | /api/v1/users | 200 with a list of users |
+| GET | /api/v1/users/{user_id}/clients | 200 with a list of explicitly assigned clients |
+| PUT | /api/v1/users/{user_id}/clients/{client_id} | 200 with the assignment |
+| DELETE | /api/v1/users/{user_id}/clients/{client_id} | 204 with an empty body |
+
+GET users returns id, email, display_name and role, ordered by email then ID.
+It excludes password hashes and session credentials. GET assigned clients returns
+the existing ClientOut fields (id, name, created_at), ordered by case-insensitive
+name then ID. A user without assignments has an empty list. Admins' explicit
+assignments are listed in the same way as other users' assignments.
+
+PUT and DELETE have no request body. PUT returns user_id, client_id and created_at;
+a repeated grant returns the original assignment and creation timestamp. DELETE
+also succeeds when the assignment is already absent. An unknown user or client
+returns 404, and a malformed UUID returns 422.
+
+Each new grant records client_access_granted; each actual removal records
+client_access_revoked. The event and assignment change commit together, so a
+failure rolls both back. Repeated requests that leave the assignment unchanged
+create no additional events. Access events have object_type client, object_id
+equal to the client ID, actor_id equal to the acting admin, and target_user_id
+equal to the affected user. The audit API returns target_user_id and resolves the
+client's name. Existing event categories have target_user_id null.
+
+Apply 011_add_client_access.sql followed by 012_add_audit_event_target_user.sql
+to an existing database before running the updated backend. New databases use
+the ORM schema. The composite primary key on client_access is (user_id, client_id);
+deleting either referenced record removes its assignments.
+
+These endpoints provide the records and API for the admin screen in #227.
+Client-scoped route enforcement is tracked in #149. The shared permission check
+can query ClientAccess by user_id and client_id. The admin screen can use GET
+users, GET assigned clients and the existing GET clients endpoint, then refresh
+assignments after PUT or DELETE.

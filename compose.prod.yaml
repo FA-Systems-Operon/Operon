@@ -65,8 +65,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       
-      # Database (prod)
-      DATABASE_URL: postgresql://operon_user:${POSTGRES_PASSWORD}@postgres:5432/operon_prod
+      # Database (prod). The app connects as operon_app, which can read and write
+      # rows but not create, alter or drop tables. New tables come from
+      # src.create_schema as operon_migrator instead of startup. See "Production
+      # database roles" in backend/README.md.
+      DATABASE_URL: postgresql://operon_app:${OPERON_APP_PASSWORD:?Set OPERON_APP_PASSWORD}@postgres:5432/operon_prod
+      AUTO_CREATE_TABLES: "false"
       
       # Background Job Configuration
       BACKGROUND_WORKER_ENABLED: "true"
