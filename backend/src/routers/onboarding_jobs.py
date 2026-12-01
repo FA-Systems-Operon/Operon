@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
 from src.auth import StaffUser
+from src.client_scope import ensure_client_access
 from src.db import get_db
 from src.models import (
     Client,
@@ -51,6 +52,7 @@ def start_onboarding_job(
     the existing job with 200 instead of starting a second draft; a job that
     failed is queued again.
     """
+    ensure_client_access(db, actor, client_id)
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     for document_id, kind in (
@@ -121,6 +123,7 @@ def get_onboarding_job(
     client_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, staff: StaffUser
 ) -> OnboardingJob:
     """Return one of this client's onboarding jobs."""
+    ensure_client_access(db, staff, client_id, "Onboarding job not found")
     job = db.scalar(
         select(OnboardingJob).where(
             OnboardingJob.id == job_id, OnboardingJob.client_id == client_id

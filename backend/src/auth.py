@@ -368,7 +368,7 @@ AdminUser = Annotated[User, Depends(require_role(Role.ADMIN))]
 StaffUser = Annotated[User, Depends(require_role(Role.STAFF, Role.ADMIN))]
 # Viewing drafts, editing them, and approving or rejecting them.
 ReviewerUser = Annotated[User, Depends(require_role(Role.REVIEWER, Role.ADMIN))]
-# Reading client records. Per-client assignment is a later change.
+# Reading client records. Which clients is limited by src.client_scope (#149).
 RecordUser = Annotated[
     User, Depends(require_role(Role.STAFF, Role.REVIEWER, Role.ADMIN))
 ]
