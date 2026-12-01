@@ -15,6 +15,7 @@ import LoginPage from './pages/LoginPage'
 import AcceptInvitePage from './pages/AcceptInvitePage'
 import InviteUserPage from './pages/InviteUserPage'
 import AuditLogPage from './pages/AuditLogPage'
+import ClientAccessPage from './pages/ClientAccessPage'
 
 import {
   getCurrentUser,
@@ -125,6 +126,9 @@ function pageFor(
 
     case '/audit':
       return { tab: null, content: <AuditLogPage user={currentUser} /> }
+
+    case '/access':
+      return { tab: null, content: <ClientAccessPage user={currentUser} /> }
 
     case '/status':
       return { tab: null, content: <StatusPage /> }
