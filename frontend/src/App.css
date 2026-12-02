@@ -209,10 +209,16 @@
   margin: 0 auto;
 }
 
+.client-access {
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
 .add-sources h1,
 .review-inbox h1,
 .review-draft h1,
-.audit-log h1 {
+.audit-log h1,
+.client-access h1 {
   margin: 0 0 1rem;
   font-size: 3rem;
   letter-spacing: -0.03em;
@@ -790,6 +796,70 @@
   margin-top: 1rem;
 }
 
+/* ---- Client access (#227) ---- */
+
+.access-panel {
+  margin-top: 2.5rem;
+}
+
+.access-panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.access-list {
+  margin: 0;
+  list-style: none;
+}
+
+.access-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+}
+
+.access-row + .access-row {
+  border-top: 1px solid var(--border);
+}
+
+.access-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.access-grant-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.access-grant-row .picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.access-confirm {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.access-confirm p {
+  margin: 0 0 1rem;
+  line-height: 1.5;
+}
+
+.access-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 /* ---- Small screens ---- */
 
 @media (max-width: 720px) {
@@ -816,8 +886,14 @@
   .add-sources h1,
   .review-inbox h1,
   .review-draft h1,
-  .audit-log h1 {
+  .audit-log h1,
+  .client-access h1 {
     font-size: 2.25rem;
+  }
+
+  .access-grant-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   /* Each event becomes a small stacked card; the column headers go. */
