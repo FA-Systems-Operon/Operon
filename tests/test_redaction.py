@@ -225,3 +225,28 @@ def test_json_encoded_document_with_split_phone_round_trips(phone):
 
     assert "555" not in sent[0]["prompt"]
     assert json.loads(response.text) == {"phone_number": phone}
+
+
+def test_redaction_keeps_token_counts():
+    """#161 saves token counts per run; redacting the call must not drop them."""
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "response": "Write to [EMAIL_1]",
+                    "prompt_eval_count": 120,
+                    "eval_count": 34,
+                },
+            )
+        )
+    )
+    provider = RedactingProvider(
+        OllamaProvider(base_url="http://x", model="m", client=client)
+    )
+
+    response = provider.generate(SOURCE)
+
+    assert response.text == f"Write to {EMAILS[0]}"
+    assert (response.prompt_tokens, response.output_tokens) == (120, 34)
+    assert response.model == "m"

@@ -8,7 +8,7 @@ it: pending and never started, or running with a lease that has run out.
 import threading
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, update
@@ -71,7 +71,7 @@ def no_retry_delay(monkeypatch):
 
 
 def now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def job_of(db, job):

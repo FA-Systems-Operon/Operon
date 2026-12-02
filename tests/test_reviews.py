@@ -1,7 +1,7 @@
 """Review inbox: latest profile drafts awaiting review (#54), and one draft (#57)."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -114,7 +114,7 @@ def test_a_correction_to_a_job_draft_replaces_it(
 def test_multiple_clients_are_named_and_newest_first(
     client, client_factory, profile_factory, add_version
 ):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for name, hours_ago in [("Bakery", 3), ("Florist", 1), ("Garage", 2)]:
         placeholder = profile_factory(client_factory(name))
         add_version(

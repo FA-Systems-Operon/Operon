@@ -1,11 +1,17 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, aliased
 
+from src.auth import ReviewerUser
+from src.client_scope import (
+    client_filter,
+    ensure_artifact_access,
+    ensure_client_access,
+)
 from src.db import get_db
 from src.models import (
     Artifact,
@@ -76,8 +82,11 @@ def _lock_and_check_inputs(
 
 
 @router.post("", response_model=ArtifactVersionOut, status_code=status.HTTP_201_CREATED)
-def create_artifact(body: ArtifactCreate, db: DbSession) -> ArtifactVersion:
+def create_artifact(
+    body: ArtifactCreate, db: DbSession, reviewer: ReviewerUser
+) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
+    ensure_client_access(db, reviewer, body.client_id)
     if db.get(Client, body.client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     _lock_and_check_inputs(
@@ -105,9 +114,13 @@ def create_artifact(body: ArtifactCreate, db: DbSession) -> ArtifactVersion:
     status_code=status.HTTP_201_CREATED,
 )
 def create_artifact_version(
-    artifact_id: uuid.UUID, body: ArtifactVersionCreate, db: DbSession
+    artifact_id: uuid.UUID,
+    body: ArtifactVersionCreate,
+    db: DbSession,
+    reviewer: ReviewerUser,
 ) -> ArtifactVersion:
     """Regenerate/edit an artifact as a NEW version (how a stale one is re-reviewed)."""
+    ensure_artifact_access(db, reviewer, artifact_id)
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
     if artifact is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Artifact not found")
@@ -130,12 +143,13 @@ def create_artifact_version(
 # Declared before "/{artifact_id}/..." routes so "stale" isn't parsed as a UUID.
 @router.get("/stale", response_model=list[ArtifactVersionOut])
 def list_stale_artifacts(
-    db: DbSession, client_id: uuid.UUID | None = None
+    db: DbSession, reviewer: ReviewerUser, client_id: uuid.UUID | None = None
 ) -> list[ArtifactVersion]:
     """Stale versions awaiting re-review.
 
     A stale version is hidden once a newer version of the same artifact exists
-    (it has been picked up); it stays in the full history either way.
+    (it has been picked up); it stays in the full history either way. Only the
+    reviewer's clients are listed.
     """
     newer = aliased(ArtifactVersion)
     query = (
@@ -143,6 +157,7 @@ def list_stale_artifacts(
         .join(Artifact, Artifact.id == ArtifactVersion.artifact_id)
         .where(
             ArtifactVersion.status == ReviewStatus.STALE,
+            client_filter(reviewer, Artifact.client_id),
             ~exists().where(
                 newer.artifact_id == ArtifactVersion.artifact_id,
                 newer.version_number > ArtifactVersion.version_number,
@@ -157,9 +172,10 @@ def list_stale_artifacts(
 
 @router.get("/{artifact_id}/versions", response_model=list[ArtifactVersionOut])
 def list_artifact_versions(
-    artifact_id: uuid.UUID, db: DbSession
+    artifact_id: uuid.UUID, db: DbSession, reviewer: ReviewerUser
 ) -> list[ArtifactVersion]:
     """Full history, oldest first, including stale and rejected versions."""
+    ensure_artifact_access(db, reviewer, artifact_id)
     if db.get(Artifact, artifact_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Artifact not found")
     return list(
@@ -175,9 +191,14 @@ def list_artifact_versions(
     "/{artifact_id}/versions/{version_id}/approve", response_model=ArtifactVersionOut
 )
 def approve_artifact_version(
-    artifact_id: uuid.UUID, version_id: uuid.UUID, body: ApproveIn, db: DbSession
+    artifact_id: uuid.UUID,
+    version_id: uuid.UUID,
+    body: ApproveIn,
+    db: DbSession,
+    reviewer: ReviewerUser,
 ) -> ArtifactVersion:
     """Approve an artifact version, but only if its inputs are still current."""
+    ensure_artifact_access(db, reviewer, artifact_id, "Artifact version not found")
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
     version = db.get(ArtifactVersion, version_id)
     if artifact is None or version is None or version.artifact_id != artifact_id:
@@ -206,8 +227,8 @@ def approve_artifact_version(
         )
 
     version.status = ReviewStatus.APPROVED
-    version.approved_by = body.approved_by
-    version.approved_at = datetime.now(timezone.utc)
+    version.approved_by = reviewer.id
+    version.approved_at = datetime.now(UTC)
     db.commit()
     db.refresh(version)
     return version

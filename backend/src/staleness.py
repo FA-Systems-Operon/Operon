@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -49,7 +49,7 @@ def is_artifact_stale(
 
 
 def _mark(rows: list[ArtifactVersion], reason: str) -> list[ArtifactVersion]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for av in rows:
         av.status = ReviewStatus.STALE
         av.stale_at = now

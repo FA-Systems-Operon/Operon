@@ -13,6 +13,7 @@ from src.ai import (
     get_provider,
 )
 from src.ai.ollama import OllamaProvider
+from src.auth import AdminUser
 from src.config import settings
 from src.db import Base, engine
 from src.logging_config import configure_logging
@@ -119,13 +120,13 @@ def check_ollama():
 
 
 @app.get("/api/v1/status")
-def status():
+def status(admin: AdminUser):
     """Shows whether the database and Ollama can be reached from this container."""
     return {"api": "ok", "db": check_db(), "ollama": check_ollama()}
 
 
 @app.get("/api/v1/ollama/test")
-def ollama_test(prompt: str = "Say hello."):
+def ollama_test(admin: AdminUser, prompt: str = "Say hello."):
     """Sends one prompt to the model to prove Ollama is usable."""
     try:
         reply = get_provider().generate(prompt)
