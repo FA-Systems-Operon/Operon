@@ -8,11 +8,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
-from src.auth import RecordUser, StaffUser
+from src.auth import RecordUser, ReviewerUser, StaffUser
 from src.client_scope import client_filter, ensure_client_access
 from src.db import get_db
-from src.models import Client, ClientAccess, Role
-from src.schemas import ClientIn, ClientOut
+from src.models import (
+    Client,
+    ClientAccess,
+    ClientProfile,
+    ClientProfileVersion,
+    Role,
+)
+from src.schemas import ClientIn, ClientOut, ClientProfileVersionOut
 
 router = APIRouter(prefix="/api/v1/clients", tags=["clients"])
 
@@ -60,3 +66,38 @@ def get_client(client_id: uuid.UUID, db: DbSession, user: RecordUser) -> Client:
     if client is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     return client
+
+
+@router.get(
+    "/{client_id}/profile-versions",
+    response_model=list[ClientProfileVersionOut],
+)
+def list_client_profile_versions(
+    client_id: uuid.UUID,
+    db: DbSession,
+    user: ReviewerUser,
+) -> list[ClientProfileVersion]:
+    """Return all profile versions belonging to an accessible client."""
+    ensure_client_access(db, user, client_id)
+
+    if db.get(Client, client_id) is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Client not found",
+        )
+
+    query = (
+        select(ClientProfileVersion)
+        .join(
+            ClientProfile,
+            ClientProfileVersion.client_profile_id == ClientProfile.id,
+        )
+        .where(ClientProfile.client_id == client_id)
+        .order_by(
+            ClientProfile.created_at,
+            ClientProfile.id,
+            ClientProfileVersion.version_number,
+        )
+    )
+
+    return list(db.scalars(query))

@@ -1087,3 +1087,246 @@
 .review-approved p {
   margin: 0;
 }
+
+/* ---- Brain: client list and client details (#159) ---- */
+
+.brain-page {
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+.brain-eyebrow {
+  margin: 0 0 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.brain-page h1 {
+  margin: 0 0 1rem;
+  font-size: 3rem;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+/* Client list */
+
+.brain-client-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.brain-client-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: background 150ms, border-color 150ms;
+}
+
+.brain-client-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.brain-client-card:focus-visible,
+.brain-back-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.brain-client-card h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.brain-client-card span {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Client details */
+
+.brain-back-link {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.brain-back-link:hover {
+  color: var(--accent);
+}
+
+.brain-client-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.brain-client-header .lead {
+  margin: 0;
+}
+
+.brain-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.brain-panel {
+  min-width: 0;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.brain-panel h2 {
+  margin: 0 0 1.25rem;
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+}
+
+/* Source documents */
+
+.brain-source-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brain-source-item {
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.brain-source-item + .brain-source-item {
+  border-top: 1px solid var(--border);
+}
+
+.brain-source-item strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.brain-source-item .field-note {
+  line-height: 1.5;
+}
+
+/* Responsive layout */
+
+@media (max-width: 720px) {
+  .brain-page h1 {
+    font-size: 2.25rem;
+  }
+
+  .brain-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .brain-client-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .brain-panel {
+    padding: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brain-client-card {
+    transition: none;
+  }
+}
+
+/* ---- Brain profile version history ---- */
+
+.brain-version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brain-version-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+}
+
+.brain-version-item + .brain-version-item {
+  border-top: 1px solid var(--border);
+}
+
+.brain-version-status {
+  flex-shrink: 0;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.brain-version-status[data-status='approved'] {
+  color: var(--accent);
+}
+
+.brain-version-status[data-status='draft'] {
+  color: var(--progress);
+}
+
+.brain-version-status[data-status='in_review'] {
+  color: #ffcc80;
+}
+
+.brain-version-status[data-status='rejected'] {
+  color: var(--danger);
+}
+
+.brain-version-status[data-status='stale'] {
+  color: var(--muted);
+}
+
+/* ---- Brain profile groups ---- */
+
+.brain-profile-groups {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.brain-profile-group {
+  min-width: 0;
+}
+
+.brain-profile-group h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.brain-profile-group + .brain-profile-group {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
