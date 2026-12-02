@@ -113,7 +113,7 @@ test('uploading both files from New intake starts the draft with no other step, 
   expect(await screen.findByRole('heading', { name: 'Add sources' })).toBeInTheDocument()
   await user.selectOptions(await screen.findByRole('combobox', { name: 'Client' }), CLIENT)
   await user.upload(
-    screen.getByLabelText('Sales call transcript file'),
+    screen.getByLabelText('Call transcript with the client file'),
     new File(['Rep: Thanks for joining.'], 'call.txt', { type: 'text/plain' }),
   )
   await user.upload(

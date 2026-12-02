@@ -352,6 +352,12 @@
   font-size: 1.05rem;
 }
 
+.slot-help {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .slot-hint {
   margin: 0.6rem 0 0.4rem;
   color: var(--muted);
