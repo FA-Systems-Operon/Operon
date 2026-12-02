@@ -60,6 +60,8 @@ class EvaluationProvider:
             if not wait or not _is_temporary(error):
                 raise
             time.sleep(wait)
+            # The retry is a second model call, so it counts in model_calls too.
+            self.prompt_hashes.append(self.prompt_hashes[-1])
             response = self.provider.generate(prompt, **kwargs)
         self.responses.append(response)
         return response

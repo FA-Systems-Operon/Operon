@@ -156,6 +156,8 @@ def test_temporary_errors_are_retried_once_and_details_recorded(monkeypatch, cap
     # Case 1: dropped, retried after 30 s, then a 400 (not retried). Case 2: a 400.
     assert len(calls) == 3
     assert waits == [30.0]
+    # Every call the provider received is counted, the retry included.
+    assert [c["model_calls"] for c in report["cases"]] == [2, 1]
     assert [c["error_detail"] for c in report["cases"]] == [
         "Gemini rejected: 400 BAD"
     ] * 2
@@ -179,3 +181,32 @@ def test_without_retry_setting_errors_are_not_retried(monkeypatch, capsys):
     evaluation.main()
 
     assert len(calls) == 1
+
+
+def test_successful_retry_counts_both_calls(monkeypatch, capsys):
+    """2Nony3's case on #288: the first call fails, the retry answers."""
+    cases = json.loads(
+        (evaluation.ROOT / "tests/fixtures/onboarding_flags/cases.json").read_text()
+    )[:1]
+    calls = []
+
+    class Provider:
+        def generate(self, prompt, *, json_output, output_schema):
+            calls.append(prompt)
+            if len(calls) == 1:
+                raise ProviderUnavailable("dropped")
+            # The retried reply is invalid, so the repair call runs as well.
+            return ModelResponse("invalid JSON", "fake", "m", 1, 100, 20)
+
+    monkeypatch.setattr(evaluation, "load_cases", lambda: cases)
+    monkeypatch.setattr(evaluation, "get_provider", lambda: Provider())
+    monkeypatch.setattr(evaluation.time, "sleep", lambda seconds: None)
+    monkeypatch.setenv("EVAL_RETRY_SECONDS", "30")
+
+    evaluation.main()
+    case = json.loads(capsys.readouterr().out)["cases"][0]
+
+    # Failed call + retry + repair: three calls received, three counted.
+    assert len(calls) == 3
+    assert case["model_calls"] == 3
+    assert len(case["attempt_prompt_sha256"]) == 3

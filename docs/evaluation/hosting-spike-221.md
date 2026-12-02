@@ -23,7 +23,8 @@ production prompt, schema-constrained output and the one repair attempt, through
 | `gemini-4-hydrogen` | Google (managed) | 1 / 1 | 37 s | ~2,510 / ~3,350 | $0.0289 |
 | `qwen2.5:14b` (M2, #155) | Our hardware or rented GPU | 7 / 9 | 17–63 s with a GPU; 3.5–15 min on a CPU-only laptop | ~1,000 prompt | hardware time (below) |
 | `qwen2.5:7b` (M2) | Our hardware or rented GPU | 5 / 9 | faster, but misses real conflicts | – | – |
-| `llama3.1:8b` (M2) | Our hardware or rented GPU | 0 / 9 | – | – | – |
+| `llama3.1:8b` (M2, Nov 12) | Our hardware or rented GPU | 0 / 9 (no valid draft) | – | – | – |
+| `llama3.2:3b` (#155 comment, Nov 4) | Our hardware or rented GPU | 0 / 9 | – | – | – |
 
 - **"Answered"**: on the free tier, Google sometimes refused or timed out ("model is experiencing
   high demand"). Those cases say nothing about quality, so they are counted separately. The paid
@@ -33,12 +34,14 @@ production prompt, schema-constrained output and the one repair attempt, through
   reviewer sees it and dismisses it.
 - `phone_conflict_without_business_number` is the known failure for every local model
   (`us-3.3-status.md`); Hydrogen passed it, Flash-Lite's run dropped the connection on it.
-- Thinking models (3.8 Flash, Hydrogen) are slower and use 2–3× the output tokens, without
-  better results on these cases.
+- Thinking models (3.8 Flash, Hydrogen) are slower and use 2–3× the output tokens. Too few of
+  their cases were answered (4 and 1 of 9) to say whether their answers are better or worse.
 
-**Could a smaller model handle the task?** Yes, for drafting: Flash-Lite, the smallest Gemini
-model, did as well as the best local model and better than the larger Gemini models. There is no
-sign yet that we need a bigger model.
+**Could a smaller model handle the task?** It looks like it, for drafting: Flash-Lite, the
+smallest Gemini model, got 7 of the 8 cases it answered right, the same count as our best local
+model (7 of 9). It produced the most correct drafts of the Gemini models in this run, but that is
+mostly because it answered the most cases: 3.8 Flash answered 4 and Hydrogen 1, so this run can't
+rank the quality of their answers. A paid-tier run with every case answered would settle it.
 
 ## Monthly cost for each hosting option
 
@@ -88,4 +91,5 @@ AI_PROVIDER=gemini GEMINI_API_KEY=... GEMINI_MODEL=gemini-3.5-flash-lite \
 ```
 
 Raw results: `spike-221-gemini-3.5-flash-lite.json`, `spike-221-gemini-3.8-flash.json`,
-`spike-221-gemini-4-hydrogen.json` (this folder), and the M2 files `m2-qwen2.5-*.json`.
+`spike-221-gemini-4-hydrogen.json` (this folder), the M2 files `m2-qwen2.5-*.json` and
+`m2-llama3.1-8b.json`. The `llama3.2:3b` result is in a #155 comment (Nov 4).
