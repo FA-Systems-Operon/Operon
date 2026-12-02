@@ -51,19 +51,26 @@ function activeTab() {
   return within(menu).queryByRole('link', { current: 'page' })
 }
 
-test('opens on Command with the New intake entry point', async () => {
+test.each([
+  { role: 'staff', canStartIntake: true },
+  { role: 'admin', canStartIntake: true },
+  { role: 'reviewer', canStartIntake: false },
+  { role: 'viewer', canStartIntake: false },
+])('Command shows the permitted intake action for $role', async ({ role, canStartIntake }) => {
+  vi.mocked(fetch).mockImplementation((input) =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role } : []),
+  )
   openAt('')
 
-  expect(
-    await screen.findByRole('heading', { name: 'Command' }),
-  ).toBeInTheDocument()
-
+  expect(await screen.findByRole('heading', { name: 'Command' })).toBeInTheDocument()
   expect(activeTab()).toHaveTextContent('Command')
 
-  expect(screen.getByRole('link', { name: 'New intake' })).toHaveAttribute(
-    'href',
-    '#/sources/new',
-  )
+  const intake = screen.queryByRole('link', { name: 'New intake' })
+  if (canStartIntake) {
+    expect(intake).toHaveAttribute('href', '#/sources/new')
+  } else {
+    expect(intake).not.toBeInTheDocument()
+  }
 })
 
 test('shows every menu item with its link', async () => {

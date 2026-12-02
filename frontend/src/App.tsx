@@ -65,7 +65,14 @@ function pageFor(
       }
 
     case '/':
-      return { tab: 'command', content: <CommandPage /> }
+      return {
+        tab: 'command',
+        content: (
+          <CommandPage
+            canStartIntake={currentUser?.role === 'staff' || currentUser?.role === 'admin'}
+          />
+        ),
+      }
 
     case '/brain':
       return {
