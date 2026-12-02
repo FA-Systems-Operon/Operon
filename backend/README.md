@@ -858,3 +858,30 @@ Client-scoped route enforcement is tracked in #149. The shared permission check
 can query ClientAccess by user_id and client_id. The admin screen can use GET
 users, GET assigned clients and the existing GET clients endpoint, then refresh
 assignments after PUT or DELETE.
+
+## Client-scoped access (#149)
+
+Non-admins only reach the clients they are assigned to through the endpoints
+above. Admins reach every client without an assignment (#208). The shared check
+lives in `backend/src/client_scope.py`, and every client-scoped route calls it
+after its role check, so a wrong role still gets 403 first.
+
+- Routes for one client, document, onboarding job, profile, review draft or
+  artifact return 404 when the user isn't assigned to its client. The response is
+  the same as for a record that doesn't exist, so it doesn't reveal the client.
+  Nothing is written.
+- `GET /api/v1/clients`, the review inbox and `GET /api/v1/artifacts/stale` list
+  only assigned clients' rows. A user without assignments gets empty lists.
+- A non-admin who creates a client is assigned to it, recorded as
+  client_access_granted with themselves as actor and target user. An admin who
+  creates a client gets no assignment.
+- Revoking access applies on the user's next request.
+- Playbooks are shared across clients and aren't scoped. The audit log is
+  admin-only but uses the same filter, so it stays scoped if another role is
+  allowed later.
+
+New client-scoped routes should call `ensure_client_access`,
+`ensure_profile_access` or `ensure_artifact_access`, or filter lists with
+`client_filter`. In tests, `assign_all_clients` assigns a user to every client so
+tests of other behaviour aren't affected; `tests/test_client_scope.py` covers the
+check itself.

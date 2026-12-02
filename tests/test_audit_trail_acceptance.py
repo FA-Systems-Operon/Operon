@@ -18,12 +18,14 @@ from src.models import AuditEvent, Role
 
 @pytest.mark.parametrize("decision", [AuditAction.APPROVE, AuditAction.REJECT])
 def test_onboarding_and_review_record_audit_events(
-    db_session, demo_client, monkeypatch, sign_in, decision
+    db_session, demo_client, monkeypatch, sign_in, assign_all_clients, decision
 ):
     provider = SourceAwareProvider(combined_draft)
     monkeypatch.setattr("src.onboarding_jobs.get_provider", lambda: provider)
     staff_http, staff = sign_in(Role.STAFF)
     reviewer_http, reviewer = sign_in(Role.REVIEWER)
+    assign_all_clients(staff)
+    assign_all_clients(reviewer)
 
     started_at = datetime.now(UTC)
     transcript, intake, started = start_draft(staff_http, demo_client)

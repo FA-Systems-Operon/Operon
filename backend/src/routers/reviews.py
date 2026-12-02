@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
 from src.auth import ReviewerUser
+from src.client_scope import client_filter, ensure_profile_access
 from src.db import get_db
 from src.models import (
     Client,
@@ -52,6 +53,7 @@ def save_draft_edits(
     reviewer: ReviewerUser,
 ) -> ClientProfileVersion:
     """Validate corrections and append a draft, only if the base is still current."""
+    ensure_profile_access(db, reviewer, profile_id)
     try:
         version = save_review_edits(db, profile_id, version_id, body)
         if version.id != version_id:
@@ -96,6 +98,7 @@ def reject_draft(
     reviewer: ReviewerUser,
 ) -> ClientProfileVersion:
     """Reject the open draft with a short reason; no approved version is created."""
+    ensure_profile_access(db, reviewer, profile_id)
     try:
         version = reject_review_draft(db, profile_id, version_id, body, reviewer.id)
         record_audit_event(
@@ -132,6 +135,7 @@ def approve_draft(
     reviewer: ReviewerUser,
 ) -> ProfileApprovalOut:
     """Save the open (possibly edited) draft as a new approved profile version."""
+    ensure_profile_access(db, reviewer, profile_id)
     try:
         version, stale = approve_review_draft(db, profile_id, version_id, reviewer.id)
         record_audit_event(
@@ -168,7 +172,8 @@ def approve_draft(
 def list_review_inbox(
     db: DbSession, reviewer: ReviewerUser
 ) -> list[ReviewInboxItemOut]:
-    """Return the latest version of each profile while it awaits review, newest first.
+    """Return the latest version of each of the reviewer's clients' profiles while it
+    awaits review, newest first.
 
     An older draft with a newer version is superseded, so only the latest counts.
     The empty {} version 1 that POST /client-profiles creates is not a draft to
@@ -204,6 +209,7 @@ def list_review_inbox(
                 [ReviewStatus.DRAFT, ReviewStatus.IN_REVIEW]
             ),
             ClientProfileVersion.data != literal({}, JSONB),
+            client_filter(reviewer, ClientProfile.client_id),
         )
         # id breaks ties between versions saved in the same transaction.
         .order_by(
@@ -225,6 +231,7 @@ def get_review_draft(
     approved while open still loads. The documents let the reviewer see which
     file each quote came from.
     """
+    ensure_profile_access(db, reviewer, profile_id, "Profile version not found")
     row = db.execute(
         select(ClientProfileVersion, Client)
         .join(ClientProfile, ClientProfile.id == ClientProfileVersion.client_profile_id)
