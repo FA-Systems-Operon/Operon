@@ -719,3 +719,17 @@ test('a missing name is visible and keeps approval available', async () => {
   expect(evidence().getByText('○ Missing information')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
 })
+
+test.each([
+  ['Summit Solar', true],
+  ['Plateau Basements LLC', false],
+])('checks the extracted name %s against the selected client', async (name, warning) => {
+  const data = { name, conflicts: [], source_references: [
+    { field: 'name', document_id: CALL, quote: name },
+    { field: 'name', document_id: FORM, quote: name },
+  ] }
+  mockDraft(reply(200, { ...DRAFT, version: { ...DRAFT.version, data } }))
+  render(<ReviewDraftPage profileId="p1" versionId="v2" />)
+  await screen.findByRole('heading', { name: 'Plateau Basements' })
+  expect(Boolean(screen.queryByText(/Check the client name/))).toBe(warning)
+})

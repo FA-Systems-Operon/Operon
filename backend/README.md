@@ -549,6 +549,12 @@ conflict alternatives; both claims remain preserved there. Paraphrased values
 still require model-supplied evidence. The direct source-draft API remains strict
 and does not apply this generation normalization.
 
+The selected client name stays outside the model prompt. When the documents
+identify different clients, the generated draft keeps the validated name
+alternatives and leaves name, needs and goals unset or empty. The review page
+also prompts the reviewer to check a populated name that differs from the
+selected client, even when the two documents agree.
+
 The generation prompt proposes `conflicts`, each with `field`, `explanation`, and
 exactly two `alternatives` containing `value`, `document_id`, and an exact `quote`.
 One alternative must cite a stored transcript and the other a stored intake for

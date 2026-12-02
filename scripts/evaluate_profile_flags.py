@@ -71,7 +71,7 @@ def main() -> int:
             for kind, text in case["documents"].items()
         ]
         client_name = case.get("client_name")
-        prompt = build_source_profile_prompt(sources, client_name=client_name)
+        prompt = build_source_profile_prompt(sources)
         observed = EvaluationProvider(provider)
         result = {
             "case": case["id"],

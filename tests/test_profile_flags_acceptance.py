@@ -151,3 +151,44 @@ def test_real_provider_job_saves_validated_flags(  # pragma: no cover
             intake["id"],
         }
     assert versions[0]["data"] == {"email": "approved@example.test"}
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_OLLAMA_TESTS") != "1", reason="requires local Ollama"
+)
+@pytest.mark.parametrize("model", ["qwen2.5:7b", "qwen2.5:14b"])
+def test_live_mismatched_clients_save_separate_name_evidence(
+    client, client_factory, model, monkeypatch
+):
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", model)
+    owner = client_factory(name="Plateau Basements")
+    fixtures = Path(__file__).parent / "fixtures/baseline"
+    call, form = upload_pair(
+        client,
+        owner,
+        (fixtures / "transcript_2.txt").read_text(),
+        (fixtures / "intake_1.txt").read_text(),
+    )
+    response = start(client, owner, call, form)
+    assert response.status_code == 201, response.text
+    job = get_job(client, owner, response.json())
+    assert job["status"] == "succeeded", job
+    versions = client.get(
+        f"/api/v1/client-profiles/{job['result_profile_id']}/versions"
+    ).json()
+    draft = next(
+        version["data"]
+        for version in versions
+        if version["id"] == job["result_version_id"]
+    )
+    assert draft["name"] is None and draft["needs"] == draft["goals"] == []
+    conflict = next(item for item in draft["conflicts"] if item["field"] == "name")
+    assert "Plateau Basements" in conflict["explanation"]
+    assert {
+        side["document_id"]: side["value"] for side in conflict["alternatives"]
+    } == {
+        call["id"]: "Jordan Patel",
+        form["id"]: "Maya Chen",
+    }

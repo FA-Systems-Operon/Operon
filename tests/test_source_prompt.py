@@ -507,10 +507,14 @@ def test_different_names_flag_both_sources_and_identify_selected_client():
         for name, source in zip(["Maya Chen", "Jordan Patel"], sources, strict=True)
     ]
     reply = {
-        "name": None,
-        "needs": [],
-        "goals": [],
-        "source_references": [],
+        "name": "Plateau Basements",
+        "needs": ["More calls"],
+        "goals": ["Grow bookings"],
+        "source_references": [
+            {"field": "name", "document_id": "form", "quote": sources[1].text},
+            {"field": "needs/0", "document_id": "call", "quote": sources[0].text},
+            {"field": "goals/0", "document_id": "form", "quote": sources[1].text},
+        ],
         "conflicts": [
             {
                 "field": "name",
@@ -522,7 +526,8 @@ def test_different_names_flag_both_sources_and_identify_selected_client():
     provider = Mock()
     provider.generate.return_value = ModelResponse(json.dumps(reply), "fake", "fake", 1)
     draft = generate_source_profile(sources, provider, client_name="Plateau Basements")
-    assert "Plateau Basements" in provider.generate.call_args.args[0]
+    assert "Plateau Basements" not in provider.generate.call_args.args[0]
+    assert draft.needs == draft.goals == draft.source_references == []
     assert draft.name is None
     assert "name" not in draft.assessment.missing_fields
     (conflict,) = draft.conflicts
