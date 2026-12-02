@@ -9,6 +9,7 @@ from src.ai import (
     ProviderConfigError,
     ProviderResponseError,
     ProviderTimeout,
+    ProviderUnavailable,
     get_provider,
 )
 from src.ai.gemini import GeminiProvider, gemini_schema
@@ -213,3 +214,39 @@ def test_rejection_without_json_body_still_has_the_status():
 def test_odd_reply_shapes_are_provider_errors(body):
     with pytest.raises(ProviderResponseError):
         make_provider(lambda r: httpx.Response(200, json=body)).generate("x")
+
+
+@pytest.mark.parametrize(
+    ("raised", "message"),
+    [
+        (httpx.ConnectError, "Cannot reach the Gemini API"),
+        (httpx.RemoteProtocolError, "failed: RemoteProtocolError"),
+    ],
+)
+def test_network_failures_are_provider_unavailable(raised, message):
+    def handler(request):
+        raise raised("boom", request=request)
+
+    with pytest.raises(ProviderUnavailable, match=message):
+        make_provider(handler).generate("x")
+
+
+def test_reply_that_is_not_json_is_an_error():
+    provider = make_provider(lambda r: httpx.Response(200, text="<html>oops</html>"))
+
+    with pytest.raises(ProviderResponseError, match="not JSON"):
+        provider.generate("x")
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ({}, r"status 500$"),
+        ({"status": "INTERNAL"}, r"status 500: INTERNAL$"),
+    ],
+)
+def test_rejection_reason_is_shown_only_when_google_gives_one(error, expected):
+    provider = make_provider(lambda r: httpx.Response(500, json={"error": error}))
+
+    with pytest.raises(ProviderResponseError, match=expected):
+        provider.generate("x")
