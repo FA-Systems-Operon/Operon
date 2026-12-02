@@ -153,16 +153,7 @@ def test_real_provider_job_saves_validated_flags(  # pragma: no cover
     assert versions[0]["data"] == {"email": "approved@example.test"}
 
 
-@pytest.mark.skipif(
-    os.getenv("RUN_OLLAMA_TESTS") != "1", reason="requires local Ollama"
-)
-@pytest.mark.parametrize("model", ["qwen2.5:7b", "qwen2.5:14b"])
-def test_live_mismatched_clients_save_separate_name_evidence(
-    client, client_factory, model, monkeypatch
-):
-    from src.config import settings
-
-    monkeypatch.setattr(settings, "OLLAMA_MODEL", model)
+def check_mismatched_client_job(client, client_factory):
     owner = client_factory(name="Plateau Basements")
     fixtures = Path(__file__).parent / "fixtures/baseline"
     call, form = upload_pair(
@@ -192,3 +183,52 @@ def test_live_mismatched_clients_save_separate_name_evidence(
         call["id"]: "Jordan Patel",
         form["id"]: "Maya Chen",
     }
+
+
+def test_mismatched_client_job_discards_model_selected_name_and_mixed_goals(
+    client, client_factory, monkeypatch
+):
+    def reply(ids):
+        return {
+            "name": "Plateau Basements",
+            "needs": ["Respond faster"],
+            "goals": ["More bookings"],
+            "source_references": [],
+            "conflicts": [
+                {
+                    "field": "name",
+                    "explanation": "The documents identify different contacts.",
+                    "alternatives": [
+                        {
+                            "value": "Jordan Patel",
+                            "document_id": ids["transcript"],
+                            "quote": "Jordan Patel",
+                        },
+                        {
+                            "value": "Maya Chen",
+                            "document_id": ids["intake"],
+                            "quote": "Contact name: Maya Chen",
+                        },
+                    ],
+                }
+            ],
+        }
+
+    provider = SourceAwareProvider(reply)
+    monkeypatch.setattr("src.onboarding_jobs.get_provider", lambda: provider)
+    check_mismatched_client_job(client, client_factory)
+    assert len(provider.prompts) == 1
+    assert "Plateau Basements" not in provider.prompts[0]
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_OLLAMA_TESTS") != "1", reason="requires local Ollama"
+)
+@pytest.mark.parametrize("model", ["qwen2.5:7b", "qwen2.5:14b"])
+def test_live_mismatched_clients_save_separate_name_evidence(  # pragma: no cover
+    client, client_factory, model, monkeypatch
+):
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", model)
+    check_mismatched_client_job(client, client_factory)
