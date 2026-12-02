@@ -31,6 +31,10 @@ type Page = {
   content: ReactNode
 }
 
+function canReviewDrafts(user: AuthUser | null): boolean {
+  return user?.role === 'reviewer' || user?.role === 'admin'
+}
+
 // Once both files are saved and the draft has started, follow it on its own page.
 function showProgress(job: OnboardingJob) {
   window.location.hash = draftProgressHref(job.client_id, job.id)
@@ -50,6 +54,11 @@ function pageFor(
   onSignedIn: (user: AuthUser) => void,
   currentUser: AuthUser | null,
 ): Page {
+  const canReview = canReviewDrafts(currentUser)
+  if ((path === '/reviews' || path === '/reviews/draft') && !canReview) {
+    return { tab: null, content: <p role="alert">Only Reviewers and Admins can open Reviews.</p> }
+  }
+
   switch (path) {
     case '/login':
       return {
@@ -100,7 +109,7 @@ function pageFor(
             key={profileId ?? ''}
             profileId={profileId}
             versionId={versionId}
-            canReview={currentUser?.role === 'admin' || currentUser?.role === 'reviewer'}
+            canReview={canReview}
           />
         ),
       }
@@ -124,7 +133,14 @@ function pageFor(
       const jobId = query.get('job')
       return {
         tab: sourcesTab(),
-        content: <DraftProgressPage key={`${clientId}/${jobId}`} clientId={clientId} jobId={jobId} />,
+        content: (
+          <DraftProgressPage
+            key={`${clientId}/${jobId}`}
+            clientId={clientId}
+            jobId={jobId}
+            canReview={canReview}
+          />
+        ),
       }
     }
 
@@ -296,6 +312,7 @@ const page = pageFor(path, query, handleSignedIn, currentUser)
   path={path}
   onLogout={handleLogout}
   isAdmin={currentUser?.role === 'admin'}
+  canReview={canReviewDrafts(currentUser)}
   isLoggingOut={isLoggingOut}
   logoutError={logoutError}
 />

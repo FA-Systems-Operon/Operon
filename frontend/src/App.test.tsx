@@ -73,7 +73,8 @@ test.each([
   }
 })
 
-test('shows every menu item with its link', async () => {
+test('shows every reviewer menu item with its link', async () => {
+  mockReviewReplies()
   openAt('#/')
 
   const menu = within(
@@ -123,6 +124,7 @@ test.each([
 })
 
 test('Reviews opens the review inbox and marks the Reviews link', async () => {
+  mockReviewReplies()
   openAt('#/reviews')
 
   expect(
@@ -141,11 +143,7 @@ test('Reviews opens the review inbox and marks the Reviews link', async () => {
   ).toBeInTheDocument()
 })
 
-test.each([
-  { role: 'staff', canReview: false },
-  { role: 'reviewer', canReview: true },
-  { role: 'admin', canReview: true },
-])('draft review buttons match the $role role', async ({ role, canReview }) => {
+test.each(['reviewer', 'admin'])('draft review buttons are available to %s', async (role) => {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/v1/me') {
       return jsonResponse({ ...mockUser, role })
@@ -171,14 +169,26 @@ test.each([
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/reviews/profiles/p1/versions/v2')
 
   for (const name of ['Save changes', 'Approve', 'Reject']) {
-    const button = screen.queryByRole('button', { name })
-    if (canReview) {
-      expect(button).toBeInTheDocument()
-    } else {
-      expect(button).not.toBeInTheDocument()
-    }
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
   }
 })
+
+test.each(['staff', 'viewer'])('%s cannot open Reviews or fetch its data', async (role) => {
+  vi.mocked(fetch).mockImplementation((input) =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role } : []),
+  )
+  openAt('#/reviews')
+  const message = 'Only Reviewers and Admins can open Reviews.'
+  expect(await screen.findByText(message)).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Reviews/ })).not.toBeInTheDocument()
+
+  navigate('#/reviews/draft?profile=p1&version=v2')
+  expect(screen.getByText(message)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+  expect(urls.filter(url => url.startsWith('/api/v1/reviews'))).toEqual([])
+})
+
 test('Add sources opens under the Brain tab with the client from the link', async () => {
   vi.stubGlobal(
     'fetch',
@@ -271,7 +281,7 @@ test('an unknown address shows an empty Page not found', async () => {
 function mockReviewReplies(...replies: Promise<Response>[]) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/v1/me') {
-      return jsonResponse(mockUser)
+      return jsonResponse({ ...mockUser, role: 'reviewer' })
     }
 
     if (url === '/api/v1/reviews') {
