@@ -493,3 +493,85 @@ def test_a_value_found_only_inside_a_longer_one_gets_no_evidence():
     payload["business_number"] = "BN-1234"
     draft = validate_generated_profile(json.dumps(payload), sources)
     assert draft.source_references[0].quote == "BN-1234"
+
+
+def test_different_names_flag_both_sources_and_identify_selected_client():
+    sources = [
+        SourceInput(
+            document_id="call", kind="transcript", text="Maya Chen from Summit Solar"
+        ),
+        SourceInput(document_id="form", kind="intake", text="Client: Jordan Patel"),
+    ]
+    alternatives = [
+        {"value": name, "document_id": source.document_id, "quote": source.text}
+        for name, source in zip(["Maya Chen", "Jordan Patel"], sources, strict=True)
+    ]
+    reply = {
+        "name": "Plateau Basements",
+        "needs": ["More calls"],
+        "goals": ["Grow bookings"],
+        "source_references": [
+            {"field": "name", "document_id": "form", "quote": sources[1].text},
+            {"field": "needs/0", "document_id": "call", "quote": sources[0].text},
+            {"field": "goals/0", "document_id": "form", "quote": sources[1].text},
+        ],
+        "conflicts": [
+            {
+                "field": "name",
+                "explanation": "Different clients.",
+                "alternatives": alternatives,
+            }
+        ],
+    }
+    provider = Mock()
+    provider.generate.return_value = ModelResponse(json.dumps(reply), "fake", "fake", 1)
+    draft = generate_source_profile(sources, provider, client_name="Plateau Basements")
+    assert "Plateau Basements" not in provider.generate.call_args.args[0]
+    assert draft.needs == draft.goals == draft.source_references == []
+    assert draft.name is None
+    assert "name" not in draft.assessment.missing_fields
+    (conflict,) = draft.conflicts
+    assert conflict.field == "name"
+    assert "Plateau Basements" in conflict.explanation
+    assert [
+        alternative.model_dump() for alternative in conflict.alternatives
+    ] == alternatives
+
+
+@pytest.mark.parametrize("proposed", [None, "Summit Solar LLC"])
+def test_optional_llc_suffix_retains_both_citations(proposed):
+    short, full = "Summit Solar", "Summit Solar LLC"
+    sources = [
+        SourceInput(document_id="call", kind="transcript", text=short),
+        SourceInput(document_id="form", kind="intake", text=full),
+    ]
+    reply = {
+        "name": proposed,
+        "needs": [],
+        "goals": [],
+        "source_references": [{"field": "name", "document_id": "call", "quote": short}],
+        "conflicts": [
+            {
+                "field": "name",
+                "explanation": "Names differ.",
+                "alternatives": [
+                    {
+                        "value": source.text,
+                        "document_id": source.document_id,
+                        "quote": source.text,
+                    }
+                    for source in sources
+                ],
+            }
+        ],
+    }
+    draft = validate_generated_profile(json.dumps(reply), sources)
+    assert draft.name == full
+    assert draft.conflicts == []
+    assert [(ref.document_id, ref.quote) for ref in draft.source_references] == [
+        ("call", short),
+        ("form", full),
+    ]
+    reply["conflicts"][0]["alternatives"][0]["document_id"] = "unknown"
+    with pytest.raises(ValueError, match="unknown source"):
+        validate_generated_profile(json.dumps(reply), sources)

@@ -70,6 +70,7 @@ def main() -> int:
             )
             for kind, text in case["documents"].items()
         ]
+        client_name = case.get("client_name")
         prompt = build_source_profile_prompt(sources)
         observed = EvaluationProvider(provider)
         result = {
@@ -82,7 +83,7 @@ def main() -> int:
             ).hexdigest(),
         }
         try:
-            draft = generate_source_profile(sources, observed)
+            draft = generate_source_profile(sources, observed, client_name=client_name)
             actual_missing = set(draft.assessment.missing_fields)
             actual_conflicts = {conflict.field for conflict in draft.conflicts}
             expected_missing = set(case["expected"]["missing_fields"])
@@ -103,9 +104,15 @@ def main() -> int:
             expected_values = case["expected"].get("conflict_values", {})
             if case["expected"].get("email_values"):
                 expected_values = {"email": case["expected"]["email_values"]}
-            result["alternative_values_match"] = actual_values == {
-                field: sorted(values) for field, values in expected_values.items()
-            }
+            accepted_values = [
+                expected_values,
+                *case["expected"].get("other_valid_conflict_values", []),
+            ]
+            result["alternative_values_match"] = any(
+                actual_values
+                == {field: sorted(values) for field, values in option.items()}
+                for option in accepted_values
+            )
             result["passed"] = result["alternative_values_match"] and not any(
                 result[key]
                 for key in (

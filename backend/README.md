@@ -553,8 +553,8 @@ docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d 
 Source-linked drafts now extract these nullable, source-backed text fields:
 `business_number`, `website`, `domain_platform`, `meta_business_manager`,
 `facebook_page`, `instagram`, `phone_number`, `email`, and `business_address`.
-These nine fields are mandatory for completeness checks. Existing `name`, `needs`,
-and `goals` remain supported but are not mandatory. No restrictive business-number,
+The client name and these nine fields are mandatory for completeness checks.
+Needs and goals are optional. No restrictive business-number,
 URL, or domain-platform format rules are assumed. Account values are IDs, URLs, or
 handles, never passwords. Either source may supply a field.
 
@@ -572,6 +572,12 @@ conflicted scalar are removed only when they exactly duplicate already validated
 conflict alternatives; both claims remain preserved there. Paraphrased values
 still require model-supplied evidence. The direct source-draft API remains strict
 and does not apply this generation normalization.
+
+The selected client name stays outside the model prompt. When the documents
+identify different clients, the generated draft keeps the validated name
+alternatives and leaves name, needs and goals unset or empty. The review page
+also prompts the reviewer to check a populated name that differs from the
+selected client, even when the two documents agree.
 
 The generation prompt proposes `conflicts`, each with `field`, `explanation`, and
 exactly two `alternatives` containing `value`, `document_id`, and an exact `quote`.
