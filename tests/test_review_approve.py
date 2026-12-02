@@ -165,11 +165,13 @@ def test_changing_a_draft_needs_a_signed_in_reviewer(
         "edits": {"changes": {"name": "X"}},
     }[action]
     viewer, _ = sign_in(Role.VIEWER)
+    staff, _ = sign_in(Role.STAFF)
     no_csrf, _ = sign_in(Role.REVIEWER)
     del no_csrf.headers["X-CSRF-Token"]
 
     assert client.post(url(draft, action), json=body).status_code == 401
     assert viewer.post(url(draft, action), json=body).status_code == 403
+    assert staff.post(url(draft, action), json=body).status_code == 403
     assert no_csrf.post(url(draft, action), json=body).status_code == 403
     rows = versions(db_session, draft.client_profile_id)
     assert len(rows) == 2 and rows[1].status == ReviewStatus.IN_REVIEW

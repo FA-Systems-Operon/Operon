@@ -18,6 +18,7 @@ type TopNavProps = {
   onLogout: () => Promise<void>
   isLoggingOut: boolean
   logoutError?: string
+  canReview: boolean
   isAdmin?: boolean
 }
 
@@ -28,6 +29,7 @@ export default function TopNav({
   isLoggingOut,
   logoutError,
   isAdmin = false,
+  canReview,
 }: TopNavProps) {
   const current = (tab: Tab) => (active === tab ? 'page' : undefined)
   // Drafts waiting for review. Keeps the last count while a refresh is on its way.
@@ -36,6 +38,8 @@ export default function TopNav({
   // Fetched on every route change, every 30 seconds while the tab is visible, and as
   // soon as the tab is shown again, so a draft that finishes in the background shows up.
   useEffect(() => {
+    if (!canReview) return
+
     // Only the newest request may set the count: an older reply that arrives late, or
     // one after the route has changed or the nav has closed, is ignored.
     let newest = 0
@@ -62,7 +66,7 @@ export default function TopNav({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }
-  }, [path])
+  }, [path, canReview])
 
   return (
     <header className="topnav">
@@ -91,20 +95,22 @@ export default function TopNav({
       </nav>
 
 <div className="topnav-actions">
-  <a
-    className="topnav-reviews"
-    href="#/reviews"
-    aria-current={current('reviews')}
-    aria-label={waiting > 0 ? `Reviews, ${waiting} waiting` : undefined}
-  >
-    Reviews
-    {/* The label already says the count, so the number isn't read twice. */}
-    {waiting > 0 && (
-      <span className="topnav-badge" aria-hidden="true">
-        {waiting}
-      </span>
-    )}
-  </a>
+  {canReview && (
+    <a
+      className="topnav-reviews"
+      href="#/reviews"
+      aria-current={current('reviews')}
+      aria-label={waiting > 0 ? `Reviews, ${waiting} waiting` : undefined}
+    >
+      Reviews
+      {/* The label already says the count, so the number isn't read twice. */}
+      {waiting > 0 && (
+        <span className="topnav-badge" aria-hidden="true">
+          {waiting}
+        </span>
+      )}
+    </a>
+  )}
 
   {isAdmin && (
     <a className="topnav-reviews" href="#/invite">

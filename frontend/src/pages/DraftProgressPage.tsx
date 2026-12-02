@@ -18,6 +18,7 @@ type DraftProgressPageProps = {
   // From the link the upload page opens; null when the link is missing one.
   clientId: string | null
   jobId: string | null
+  canReview: boolean
   // How long to wait between status checks, and before giving up (shorter in tests).
   pollMs?: number
   stallMs?: number
@@ -130,8 +131,10 @@ function heading(job: OnboardingJob | null, name: string | null): string {
   return name ? `Drafting ${name}` : 'Drafting'
 }
 
-function leadFor(job: OnboardingJob | null): string {
-  if (job?.status === 'succeeded') return 'Open it to check each field against its source.'
+function leadFor(job: OnboardingJob | null, canReview: boolean): string {
+  if (job?.status === 'succeeded') {
+    return canReview ? 'Open it to check each field against its source.' : 'The draft is ready for a reviewer.'
+  }
   if (job?.status === 'failed') {
     return 'Both files are saved. Try again, or upload new files if it keeps failing.'
   }
@@ -141,6 +144,7 @@ function leadFor(job: OnboardingJob | null): string {
 export default function DraftProgressPage({
   clientId,
   jobId,
+  canReview,
   pollMs = POLL_MS,
   stallMs = STALL_MS,
 }: DraftProgressPageProps) {
@@ -282,14 +286,14 @@ export default function DraftProgressPage({
   }
 
   const draftHref =
-    job?.status === 'succeeded' && job.result_profile_id && job.result_version_id
+    canReview && job?.status === 'succeeded' && job.result_profile_id && job.result_version_id
       ? reviewDraftHref(job.result_profile_id, job.result_version_id)
       : null
 
   return (
     <section className="draft-progress">
       <h1>{heading(job, clientName)}</h1>
-      <p className="lead">{leadFor(job)}</p>
+      <p className="lead">{leadFor(job, canReview)}</p>
 
       {job ? (
         <>

@@ -45,7 +45,7 @@ function fakeApi() {
         id: 'test-user',
         email: 'staff@example.com',
         display_name: 'Test User',
-        role: 'reviewer',
+        role: 'staff',
       }),
     } as Response
   }
