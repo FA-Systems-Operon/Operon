@@ -22,6 +22,10 @@ class Settings:
         self.OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "").strip()
         # How long to wait for one model reply. Local models can be slow.
         self.OLLAMA_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
+        # Managed model for the hosting spike (#221), used when AI_PROVIDER=gemini.
+        self.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+        self.GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
+        self.GEMINI_TIMEOUT_SECONDS = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120"))
         # Folder where uploaded documents are saved. Relative paths are resolved
         # from the working directory (/code in Docker, so the default is /code/storage).
         self.STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")

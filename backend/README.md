@@ -68,6 +68,19 @@ matching from #156), at temperature 0 and seed 42:
 - Ollama's default context (4096 tokens) is enough: a prompt is about 1,000
   tokens, about 2,000 with the repair attempt.
 
+## Managed model for the hosting spike (#221)
+
+`AI_PROVIDER=gemini` sends model calls to Google's Gemini API instead of Ollama,
+through the same redaction (#170) and run records (#161). It needs
+`GEMINI_API_KEY` and `GEMINI_MODEL` (and optionally `GEMINI_TIMEOUT_SECONDS`,
+default 120). It exists to compare hosting options; the results and the open
+decision for FA Systems are in `docs/evaluation/hosting-spike-221.md`.
+
+- The key is sent in a request header only and never logged.
+- The free tier may let Google use requests to improve its products, so use it
+  with synthetic test data only, never real client documents.
+- The `/status` page still checks Ollama only.
+
 ## Dependencies (hashed lock files)
 
 `requirements.txt` (app) and `requirements-dev.txt` (tests) list the direct
