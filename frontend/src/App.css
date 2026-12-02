@@ -1307,3 +1307,26 @@
   color: var(--muted);
 }
 
+/* ---- Brain profile groups ---- */
+
+.brain-profile-groups {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.brain-profile-group {
+  min-width: 0;
+}
+
+.brain-profile-group h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.brain-profile-group + .brain-profile-group {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+

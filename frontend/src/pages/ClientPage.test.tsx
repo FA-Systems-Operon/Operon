@@ -52,11 +52,23 @@ function reply(status: number, body: unknown) {
 }
 
 function mockRequests(...replies: Promise<Response>[]) {
-  const fetchMock = vi.fn()
+  const fetchMock = vi.fn(
+    (input: RequestInfo | URL) => {
+      const url = String(input)
 
-  for (const next of replies) {
-    fetchMock.mockReturnValueOnce(next)
-  }
+      if (url.endsWith('/profile-versions')) {
+        return reply(200, [])
+      }
+
+      const next = replies.shift()
+
+      if (!next) {
+        throw new Error(`Unexpected request: ${url}`)
+      }
+
+      return next
+    },
+  )
 
   vi.stubGlobal('fetch', fetchMock)
 
@@ -126,6 +138,10 @@ test('requests information for the selected client only', async () => {
   expect(fetchMock).toHaveBeenCalledWith(
     '/api/v1/clients/c1/documents',
   )
+
+  expect(fetchMock).toHaveBeenCalledWith(
+  '/api/v1/clients/c1/profile-versions',
+  )
 })
 
 test('Add sources links to the selected client', async () => {
@@ -174,6 +190,8 @@ test('displays a loading state', async () => {
   ).toHaveTextContent('Loading client information')
 
   await screen.findByText('Atelier Reno')
+
+  await screen.findByText('No profile versions available.')
 
   expect(
     screen.queryByRole('status'),
@@ -261,7 +279,7 @@ test('retries after an API failure', async () => {
     screen.queryByRole('alert'),
   ).not.toBeInTheDocument()
 
-  expect(fetchMock).toHaveBeenCalledTimes(4)
+  expect(fetchMock).toHaveBeenCalledTimes(5)
 })
 
 const SECOND_CLIENT: Client = {

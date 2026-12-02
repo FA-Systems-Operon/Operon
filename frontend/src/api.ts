@@ -156,6 +156,23 @@ export async function listProfileVersions(
   return response.json()
 }
 
+export async function listClientProfileVersions(
+  clientId: string,
+): Promise<ProfileVersion[]> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}/profile-versions`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await readDetail(response),
+    )
+  }
+
+  return response.json()
+}
+
 // Newest first, as the API sends them.
 export async function listReviews(): Promise<ReviewInboxItem[]> {
   const response = await fetch('/api/v1/reviews')

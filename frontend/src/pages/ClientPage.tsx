@@ -7,6 +7,8 @@ import {
   type SourceDocument,
 } from '../api'
 import { addSourcesHref } from '../router'
+import ClientProfileVersions from '../components/ClientProfileVersions'
+
 
 type ClientPageProps = {
   clientId: string | null
@@ -115,11 +117,12 @@ export default function ClientPage({
 
           <div className="brain-detail-grid">
             <section className="brain-panel">
-              <h2>Profile versions</h2>
+             <h2>Profile versions</h2>
 
-              <p className="field-note">
-                Version history is not yet connected.
-              </p>
+                <ClientProfileVersions
+                 key={clientId}
+              clientId={clientId}
+               />
             </section>
 
             <section className="brain-panel">

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../App'
+import type { ProfileVersion } from '../api'
 
 const USER = {
   id: 'u1',
@@ -44,7 +45,45 @@ const DOCUMENTS = [
     kind: 'intake',
     uploaded_at: '2026-11-14T10:00:00Z',
   },
+  
 ]
+
+const VERSIONS: Record<string, ProfileVersion[]> = {
+  c1: [
+    {
+      id: 'v1',
+      client_profile_id: 'p1',
+      version_number: 1,
+      status: 'approved',
+      data: {},
+      created_at: '2026-11-15T10:00:00Z',
+      approved_by: 'u1',
+      approved_at: '2026-11-16T10:00:00Z',
+    },
+    {
+      id: 'v2',
+      client_profile_id: 'p1',
+      version_number: 2,
+      status: 'draft',
+      data: {},
+      created_at: '2026-11-20T10:00:00Z',
+      approved_by: null,
+      approved_at: null,
+    },
+  ],
+  c2: [
+    {
+      id: 'v3',
+      client_profile_id: 'p2',
+      version_number: 1,
+      status: 'in_review',
+      data: {},
+      created_at: '2026-11-22T10:00:00Z',
+      approved_by: null,
+      approved_at: null,
+    },
+  ],
+}
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -75,6 +114,12 @@ function fakeApi(signedIn = true) {
       }
 
       for (const client of CLIENTS) {
+
+        if (
+                 url === `/api/v1/clients/${client.id}/profile-versions`
+        ) {
+        return json(200, VERSIONS[client.id] ?? [])
+        }
         if (url === `/api/v1/clients/${client.id}`) {
           return json(200, client)
         }
@@ -285,3 +330,99 @@ test('signed-out users cannot access client information', async () => {
     ),
   ).toBe(false)
 })
+
+test('displays the selected client profile versions and statuses', async () => {
+  const fetchMock = fakeApi()
+
+  openAt('#/brain/client?client=c1')
+
+  expect(
+    await screen.findByText('Version 2'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByText('Version 1'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByText('Approved'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByText('Draft'),
+  ).toBeInTheDocument()
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/clients/c1/profile-versions',
+  )
+})
+
+test('switching clients displays only their own profile versions', async () => {
+  fakeApi()
+
+  openAt('#/brain/client?client=c1')
+
+  await screen.findByText('Version 2')
+
+  await userEvent.click(
+    screen.getByRole('link', {
+      name: /Back to clients/i,
+    }),
+  )
+
+  await userEvent.click(
+    await screen.findByRole('link', {
+      name: /Hudson Decks/,
+    }),
+  )
+
+  expect(
+    await screen.findByText('In review'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByText('Version 1'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.queryByText('Version 2'),
+  ).not.toBeInTheDocument()
+
+  expect(
+    screen.queryByText('Approved'),
+  ).not.toBeInTheDocument()
+
+  expect(
+    screen.queryByText('Draft', { exact: true }),
+  ).not.toBeInTheDocument()
+})
+
+test('a version history failure does not hide client sources', async () => {
+  const fetchMock = fakeApi()
+  const original = fetchMock.getMockImplementation()!
+
+  fetchMock.mockImplementation(async (input) => {
+    if (String(input).endsWith('/profile-versions')) {
+      return json(500, {})
+    }
+
+    return original(input)
+  })
+
+  openAt('#/brain/client?client=c1')
+
+  expect(
+    await screen.findByText("Couldn't load profile versions."),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByText('atelier-intake.txt'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByRole('link', {
+      name: /Add sources/i,
+    }),
+  ).toBeInTheDocument()
+})
+
