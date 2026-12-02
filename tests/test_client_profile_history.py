@@ -1,3 +1,5 @@
+# AI contribution: 50% or more
+
 """Tests for the client-scoped profile version history endpoint."""
 
 import uuid

@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import type { ProfileVersion, ReviewStatus } from '../api'
 
 type ProfileVersionHistoryProps = {

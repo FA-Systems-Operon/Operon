@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -233,4 +234,30 @@ test('ignores outdated responses after unmounting', async () => {
   expect(
     screen.getByText('No profile versions available.'),
   ).toBeInTheDocument()
+})
+
+test('displays a permission message without retry on 403', async () => {
+  const fetchMock = mockVersions(
+    reply(403, { detail: 'Forbidden' }),
+  )
+
+  render(<ClientProfileVersions clientId="c1" />)
+
+  expect(
+    await screen.findByText(
+      'Profile versions are visible to reviewers and admins.',
+    ),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.queryByRole('button', {
+      name: 'Retry versions',
+    }),
+  ).not.toBeInTheDocument()
+
+  expect(
+    screen.queryByRole('alert'),
+  ).not.toBeInTheDocument()
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })

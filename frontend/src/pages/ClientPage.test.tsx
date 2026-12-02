@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -107,6 +108,10 @@ test('displays all source documents', async () => {
   ).toBeInTheDocument()
 
   expect(
+  screen.getByText(/Call transcript with the client/),
+).toBeInTheDocument()
+
+  expect(
     screen.getByText('intake-form.pdf'),
   ).toBeInTheDocument()
 
@@ -162,13 +167,15 @@ test('Add sources links to the selected client', async () => {
   )
 })
 
-test('provides navigation back to the client list', () => {
+test('provides navigation back to the client list', async () => {
   mockRequests(
     reply(200, CLIENT),
     reply(200, []),
   )
 
   render(<ClientPage clientId="c1" />)
+
+  await screen.findByText('No profile versions available.')
 
   expect(
     screen.getByRole('link', {

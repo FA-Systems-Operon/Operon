@@ -1,5 +1,7 @@
+// AI contribution: 50% or more
 import { useEffect, useState } from 'react'
 import {
+  ApiError,
   listClientProfileVersions,
   type ProfileVersion,
 } from '../api'
@@ -16,6 +18,7 @@ export default function ClientProfileVersions({
     useState<ProfileVersion[] | null>(null)
 
   const [error, setError] = useState(false)
+  const [forbidden, setForbidden] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -27,11 +30,15 @@ export default function ClientProfileVersions({
           setVersions(result)
         }
       })
-      .catch(() => {
-        if (active) {
-          setError(true)
-        }
-      })
+      .catch((error: unknown) => {
+  if (!active) return
+
+  if (error instanceof ApiError && error.status === 403) {
+    setForbidden(true)
+  } else {
+    setError(true)
+  }
+})
 
     return () => {
       active = false
@@ -40,10 +47,18 @@ export default function ClientProfileVersions({
 
   function retry() {
     setError(false)
+    setForbidden(false)
     setVersions(null)
     setAttempt((previous) => previous + 1)
   }
 
+  if (forbidden) {
+  return (
+    <p className="field-note">
+      Profile versions are visible to reviewers and admins.
+    </p>
+  )
+}
   if (error) {
     return (
       <div className="review-error">

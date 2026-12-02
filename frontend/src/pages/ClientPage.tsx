@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { useEffect, useState } from 'react'
 import {
   getClient,
@@ -147,7 +148,7 @@ export default function ClientPage({
 
                       <p className="field-note">
                         {document.kind === 'transcript'
-                          ? 'Transcript'
+                          ? 'Call transcript with the client'
                           : document.kind === 'intake'
                             ? 'Intake'
                             : 'Document'}

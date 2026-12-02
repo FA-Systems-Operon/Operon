@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -426,3 +427,53 @@ test('a version history failure does not hide client sources', async () => {
   ).toBeInTheDocument()
 })
 
+
+test('staff can view client sources without accessing profile versions', async () => {
+  const fetchMock = fakeApi()
+  const original = fetchMock.getMockImplementation()!
+
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input)
+
+    if (url === '/api/v1/me') {
+      return json(200, {
+        ...USER,
+        role: 'staff',
+      })
+    }
+
+    if (url.endsWith('/profile-versions')) {
+      return json(403, { detail: 'Forbidden' })
+    }
+
+    return original(input)
+  })
+
+  openAt('#/brain/client?client=c1')
+
+  expect(
+    await screen.findByText(
+      'Profile versions are visible to reviewers and admins.',
+    ),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByText('atelier-intake.txt'),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.getByRole('link', {
+      name: /Add sources/i,
+    }),
+  ).toBeInTheDocument()
+
+  expect(
+    screen.queryByRole('button', {
+      name: 'Retry versions',
+    }),
+  ).not.toBeInTheDocument()
+
+  expect(
+    screen.queryByText("Couldn't load profile versions."),
+  ).not.toBeInTheDocument()
+})

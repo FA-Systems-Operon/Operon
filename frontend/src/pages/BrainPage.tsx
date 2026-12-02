@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { useEffect, useState } from 'react'
 import { listClients, type Client } from '../api'
 import { brainClientHref } from '../router'

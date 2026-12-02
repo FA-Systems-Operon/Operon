@@ -142,19 +142,7 @@ export async function listClientDocuments(
 }
 
 // Retrieve the version history of a client profile.
-export async function listProfileVersions(
-  profileId: string,
-): Promise<ProfileVersion[]> {
-  const response = await fetch(
-    `/api/v1/client-profiles/${encodeURIComponent(profileId)}/versions`,
-  )
 
-  if (!response.ok) {
-    throw new ApiError(response.status, await readDetail(response))
-  }
-
-  return response.json()
-}
 
 export async function listClientProfileVersions(
   clientId: string,

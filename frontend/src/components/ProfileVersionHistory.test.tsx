@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { ProfileVersion } from '../api'
