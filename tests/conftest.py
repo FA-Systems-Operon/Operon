@@ -8,7 +8,7 @@ import hashlib
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import create_engine, make_url, text
@@ -111,9 +111,9 @@ def storage(tmp_path):
 def signed_in_user(db_session):
     user = User(
         email=f"{uuid.uuid4()}@example.test",
-        display_name="Synthetic reviewer",
+        display_name="Synthetic admin",
         password_hash="unused",
-        role=Role.REVIEWER,
+        role=Role.ADMIN,
     )
     db_session.add(user)
     db_session.commit()
@@ -170,6 +170,12 @@ def sign_in(client, db_session):
 def reviewer_client(sign_in):
     """A TestClient signed in as a reviewer, for endpoints that change drafts."""
     return sign_in(Role.REVIEWER)[0]
+
+
+@pytest.fixture
+def staff_client(sign_in):
+    http, _ = sign_in(Role.STAFF)
+    return http
 
 
 @pytest.fixture
@@ -236,7 +242,7 @@ def _approval_fields() -> dict:
     return {
         "status": ReviewStatus.APPROVED,
         "approved_by": uuid.uuid4(),
-        "approved_at": datetime.now(timezone.utc),
+        "approved_at": datetime.now(UTC),
     }
 
 
@@ -291,10 +297,11 @@ class OperonApi:
     """The HTTP calls the staleness tests act through. Every id argument may be a
     UUID, a str, or None, so ORM rows and JSON responses can be passed alike."""
 
-    def __init__(self, http, reviewer_id):
-        # Signed in as a reviewer: profile approval records the signed-in user.
+    def __init__(self, http, admin_id):
+        # Signed in as a admin: profile approval records the signed-in user.
         self.http = http
-        self.reviewer = str(reviewer_id)
+        self.admin = str(admin_id)
+        self.reviewer = self.admin
 
     @staticmethod
     def _s(value):

@@ -1,7 +1,7 @@
 """AT 4.4 (#72): completed onboarding and review actions leave attributed events."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -22,12 +22,12 @@ def test_onboarding_and_review_record_audit_events(
 ):
     provider = SourceAwareProvider(combined_draft)
     monkeypatch.setattr("src.onboarding_jobs.get_provider", lambda: provider)
-    uploader_http, uploader = sign_in(Role.REVIEWER)
+    staff_http, staff = sign_in(Role.STAFF)
     reviewer_http, reviewer = sign_in(Role.REVIEWER)
 
-    started_at = datetime.now(timezone.utc)
-    transcript, intake, started = start_draft(uploader_http, demo_client)
-    job = get_job(uploader_http, demo_client, started)
+    started_at = datetime.now(UTC)
+    transcript, intake, started = start_draft(staff_http, demo_client)
+    job = get_job(staff_http, demo_client, started)
     assert job["status"] == "succeeded", job["error"]
 
     profile_id = uuid.UUID(job["result_profile_id"])
@@ -45,12 +45,12 @@ def test_onboarding_and_review_record_audit_events(
         assert result.status_code == 200, result.text
         decision_version_id = uuid.UUID(result.json()["id"])
         assert decision_version_id == draft_id
-    finished_at = datetime.now(timezone.utc)
+    finished_at = datetime.now(UTC)
 
     upload_events = tuple(
         (
             AuditAction.UPLOAD,
-            uploader.id,
+            staff.id,
             "source_document",
             uuid.UUID(document["id"]),
             None,
@@ -61,14 +61,14 @@ def test_onboarding_and_review_record_audit_events(
         *upload_events,
         (
             AuditAction.JOB_STARTED,
-            uploader.id,
+            staff.id,
             "onboarding_job",
             uuid.UUID(job["id"]),
             None,
         ),
         (
             AuditAction.DRAFT_CREATED,
-            uploader.id,
+            staff.id,
             "client_profile",
             profile_id,
             draft_id,

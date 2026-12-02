@@ -286,7 +286,7 @@ def test_latest_approved_is_highest_version_not_latest_approval(
     api.approve_profile(pid, v3["id"])
     api.approve_profile(pid, v2["id"])
 
-    response = client.get(f"/api/v1/client-profiles/{pid}/latest-approved")
+    response = api.http.get(f"/api/v1/client-profiles/{pid}/latest-approved")
 
     assert response.json()["id"] == v3["id"]
 
