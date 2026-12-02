@@ -55,8 +55,12 @@ function pageFor(
   currentUser: AuthUser | null,
 ): Page {
   const canReview = canReviewDrafts(currentUser)
+  const canUseIntake = currentUser?.role === 'staff' || currentUser?.role === 'admin'
   if ((path === '/reviews' || path === '/reviews/draft') && !canReview) {
     return { tab: null, content: <p role="alert">Only Reviewers and Admins can open Reviews.</p> }
+  }
+  if ((path === '/sources/new' || path === '/sources/draft') && !canUseIntake) {
+    return { tab: null, content: <p role="alert">Only Staff and Admins can open intake pages.</p> }
   }
 
   switch (path) {
@@ -77,11 +81,7 @@ function pageFor(
     case '/':
       return {
         tab: 'command',
-        content: (
-          <CommandPage
-            canStartIntake={currentUser?.role === 'staff' || currentUser?.role === 'admin'}
-          />
-        ),
+        content: <CommandPage canStartIntake={canUseIntake} />,
       }
 
     case '/brain':

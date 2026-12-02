@@ -189,16 +189,32 @@ test.each(['staff', 'viewer'])('%s cannot open Reviews or fetch its data', async
   expect(urls.filter(url => url.startsWith('/api/v1/reviews'))).toEqual([])
 })
 
-test('Add sources opens under the Brain tab with the client from the link', async () => {
+test.each(['reviewer', 'viewer'])('%s cannot open intake links or load intake data', async (role) => {
+  vi.mocked(fetch).mockImplementation(input =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role } : []),
+  )
+
+  openAt('#/sources/new?client=c1')
+  const message = 'Only Staff and Admins can open intake pages.'
+  expect(await screen.findByText(message)).toBeVisible()
+  expect(screen.queryByRole('heading', { name: 'Add sources' })).not.toBeInTheDocument()
+
+  navigate('#/sources/draft?client=c1&job=j1')
+  expect(screen.getByText(message)).toBeVisible()
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith('/api/v1/clients'))).toBe(false)
+})
+
+test.each(['staff', 'admin'])('Add sources opens under Brain for %s with the client from the link', async (role) => {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input)
 
       if (url === '/api/v1/me') {
-        return jsonResponse(mockUser)
+        return jsonResponse({ ...mockUser, role })
       }
 
+      if (url !== '/api/v1/clients') return jsonResponse([])
       return jsonResponse([
         {
           id: 'c1',
@@ -224,14 +240,17 @@ test('Add sources opens under the Brain tab with the client from the link', asyn
   })
 })
 
-test('a draft progress link (or a refresh) shows that job under the Brain tab', async () => {
-  const fetchMock = vi.fn().mockImplementation((url: string) =>
-    jsonResponse(
-      url === '/api/v1/clients'
-        ? [{ id: 'c1', name: 'Plateau Basements', created_at: '' }]
-        : { id: 'j1', client_id: 'c1', status: 'running', attempts: 1, created_at: '' },
-    ),
-  )
+test.each(['staff', 'admin'])('a draft progress link shows the job under Brain for %s', async (role) => {
+  const fetchMock = vi.fn((url: string) => {
+    if (url === '/api/v1/me') return jsonResponse({ ...mockUser, role })
+    if (url === '/api/v1/clients') {
+      return jsonResponse([{ id: 'c1', name: 'Plateau Basements', created_at: '' }])
+    }
+    if (url === '/api/v1/clients/c1/onboarding-jobs/j1') {
+      return jsonResponse({ id: 'j1', client_id: 'c1', status: 'running', attempts: 1, created_at: '' })
+    }
+    return jsonResponse([])
+  })
   vi.stubGlobal('fetch', fetchMock)
   openAt('#/sources/draft?client=c1&job=j1')
 
