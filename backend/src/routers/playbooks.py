@@ -1,13 +1,14 @@
 """Endpoints for creating and versioning playbooks."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.auth import ReviewerUser, StaffUser
 from src.db import get_db
 from src.models import Playbook, PlaybookVersion, ReviewStatus
 from src.schemas import ApproveIn, PlaybookApprovalOut, PlaybookVersionOut
@@ -23,7 +24,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 @router.post("", response_model=PlaybookVersionOut, status_code=status.HTTP_201_CREATED)
-def create_playbook(db: DbSession) -> PlaybookVersion:
+def create_playbook(db: DbSession, staff: StaffUser) -> PlaybookVersion:
     """Create a new playbook and its first version."""
     playbook = Playbook()
     db.add(playbook)
@@ -42,7 +43,7 @@ def create_playbook(db: DbSession) -> PlaybookVersion:
 
 @router.put("/{playbook_id}", response_model=PlaybookVersionOut)
 def update_playbook(
-    playbook_id: uuid.UUID, data: dict, db: DbSession
+    playbook_id: uuid.UUID, data: dict, db: DbSession, reviewer: ReviewerUser
 ) -> PlaybookVersion:
     """Create a new immutable version of a playbook instead of overwriting."""
     playbook = db.get(Playbook, playbook_id)
@@ -63,7 +64,7 @@ def update_playbook(
 
 @router.get("/{playbook_id}/versions", response_model=list[PlaybookVersionOut])
 def list_playbook_versions(
-    playbook_id: uuid.UUID, db: DbSession
+    playbook_id: uuid.UUID, db: DbSession, reviewer: ReviewerUser
 ) -> list[PlaybookVersion]:
     """Return all versions of a playbook, oldest first."""
     playbook = db.get(Playbook, playbook_id)
@@ -74,7 +75,9 @@ def list_playbook_versions(
 
 
 @router.get("/{playbook_id}/latest-approved", response_model=PlaybookVersionOut)
-def latest_approved_playbook(playbook_id: uuid.UUID, db: DbSession) -> PlaybookVersion:
+def latest_approved_playbook(
+    playbook_id: uuid.UUID, db: DbSession, reviewer: ReviewerUser
+) -> PlaybookVersion:
     """Return the highest approved version number, regardless of approval time."""
     if db.get(Playbook, playbook_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Playbook not found")
@@ -88,7 +91,11 @@ def latest_approved_playbook(playbook_id: uuid.UUID, db: DbSession) -> PlaybookV
     "/{playbook_id}/versions/{version_id}/approve", response_model=PlaybookApprovalOut
 )
 def approve_playbook_version(
-    playbook_id: uuid.UUID, version_id: uuid.UUID, body: ApproveIn, db: DbSession
+    playbook_id: uuid.UUID,
+    version_id: uuid.UUID,
+    body: ApproveIn,
+    db: DbSession,
+    reviewer: ReviewerUser,
 ) -> PlaybookApprovalOut:
     """approve and mark artifacts from older versions as stale
     get a lock using FOR UPDATE to avoid modifications
@@ -109,8 +116,8 @@ def approve_playbook_version(
         raise HTTPException(status.HTTP_409_CONFLICT, "Version is already approved")
 
     version.status = ReviewStatus.APPROVED
-    version.approved_by = body.approved_by
-    version.approved_at = datetime.now(timezone.utc)
+    version.approved_by = reviewer.id
+    version.approved_at = datetime.now(UTC)
     db.flush()
 
     stale = mark_stale_for_playbook(db, playbook_id)

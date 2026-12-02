@@ -2,7 +2,7 @@
 
 import base64
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -81,7 +81,7 @@ def test_events_have_readable_details(admin, db_session, stored_document, demo_c
     db_session.add(version)
     db_session.commit()
 
-    start = datetime.now(timezone.utc) - timedelta(minutes=5)
+    start = datetime.now(UTC) - timedelta(minutes=5)
     _event(
         db_session, user, AuditAction.UPLOAD, "source_document", document.id, at=start
     )
@@ -140,7 +140,7 @@ def test_missing_object_leaves_details_empty(admin, db_session):
 
 def test_pages_cover_every_event_once_newest_first(admin, db_session):
     signed_in, user = admin
-    start = datetime.now(timezone.utc) - timedelta(hours=1)
+    start = datetime.now(UTC) - timedelta(hours=1)
     # Two events share each timestamp, as events saved in one transaction do.
     expected = []
     for minute in range(5):

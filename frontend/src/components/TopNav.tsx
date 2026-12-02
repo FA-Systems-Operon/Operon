@@ -122,6 +122,16 @@ export default function TopNav({
     </a>
   )}
 
+  {isAdmin && (
+    <a
+      className="topnav-reviews"
+      href="#/access"
+      aria-current={path === '/access' ? 'page' : undefined}
+    >
+      Client access
+    </a>
+  )}
+
   <button
     type="button"
     className="topnav-logout"

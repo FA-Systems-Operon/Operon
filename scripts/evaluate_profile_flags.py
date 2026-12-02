@@ -8,7 +8,7 @@ A passing report is a small regression sample, not a general accuracy guarantee.
 import hashlib
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from src.ai.provider import ModelProvider, ModelResponse, ProviderError, get_provider
@@ -49,7 +49,7 @@ class EvaluationProvider:
 def main() -> int:
     cases = load_cases()
     report = {
-        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "evaluated_at": datetime.now(UTC).isoformat(),
         "status": "completed",
         "cases": [],
     }

@@ -523,6 +523,30 @@ failed pair again resets its attempts.
 For an existing database, apply `backend/migrations/005_add_onboarding_job_retries.sql`
 after 004.
 
+## Run details: model, prompt version, tokens and time (#161)
+
+Every onboarding job records what its latest attempt sent to the model, whether
+the attempt succeeded or failed. The status endpoint returns these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `model_provider`, `model_name` | Which provider and model answered (e.g. `ollama`, `qwen2.5:7b`). |
+| `prompt_version` | `source-profile-` plus a 12-character hash of the prompt instructions, the repair instructions and the response schema. It changes whenever any of them changes, and never depends on the client's documents. |
+| `model_calls` | `1`, or `2` when the repair attempt ran. `0` if the model never answered (for example a missing model setting or an unreadable document). |
+| `prompt_tokens`, `output_tokens` | Totals over those calls, as reported by Ollama (`prompt_eval_count`, `eval_count`). `null` if a reply didn't include a count. |
+| `model_duration_ms` | Total time spent waiting for the model. The whole job's time is `finished_at - started_at`. |
+
+Each new attempt starts with empty values, and starting a failed pair again
+clears them. Only this metadata is saved, never the prompt or the reply text.
+
+For an existing database, apply `backend/migrations/013_add_onboarding_job_run_fields.sql`
+after 012:
+
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/migrations/013_add_onboarding_job_run_fields.sql
+```
+
 
 ## Missing onboarding information and potential conflicts (#43)
 
@@ -840,3 +864,30 @@ Client-scoped route enforcement is tracked in #149. The shared permission check
 can query ClientAccess by user_id and client_id. The admin screen can use GET
 users, GET assigned clients and the existing GET clients endpoint, then refresh
 assignments after PUT or DELETE.
+
+## Client-scoped access (#149)
+
+Non-admins only reach the clients they are assigned to through the endpoints
+above. Admins reach every client without an assignment (#208). The shared check
+lives in `backend/src/client_scope.py`, and every client-scoped route calls it
+after its role check, so a wrong role still gets 403 first.
+
+- Routes for one client, document, onboarding job, profile, review draft or
+  artifact return 404 when the user isn't assigned to its client. The response is
+  the same as for a record that doesn't exist, so it doesn't reveal the client.
+  Nothing is written.
+- `GET /api/v1/clients`, the review inbox and `GET /api/v1/artifacts/stale` list
+  only assigned clients' rows. A user without assignments gets empty lists.
+- A non-admin who creates a client is assigned to it, recorded as
+  client_access_granted with themselves as actor and target user. An admin who
+  creates a client gets no assignment.
+- Revoking access applies on the user's next request.
+- Playbooks are shared across clients and aren't scoped. The audit log is
+  admin-only but uses the same filter, so it stays scoped if another role is
+  allowed later.
+
+New client-scoped routes should call `ensure_client_access`,
+`ensure_profile_access` or `ensure_artifact_access`, or filter lists with
+`client_filter`. In tests, `assign_all_clients` assigns a user to every client so
+tests of other behaviour aren't affected; `tests/test_client_scope.py` covers the
+check itself.

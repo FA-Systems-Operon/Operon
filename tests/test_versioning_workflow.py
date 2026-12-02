@@ -23,7 +23,7 @@ def test_edit_approve_and_staleness_preserve_history(
         parent_id, source_id = playbook.playbook_id, playbook.id
         path, approve = "/api/v1/playbooks", api.approve_playbook
     url = f"{path}/{parent_id}"
-    original = client.get(f"{url}/latest-approved").json()
+    original = api.http.get(f"{url}/latest-approved").json()
     artifact_response = api.artifact(demo_client.id, profile.id, playbook.id)
     assert artifact_response.status_code == 201
     artifact = artifact_response.json()
@@ -39,21 +39,21 @@ def test_edit_approve_and_staleness_preserve_history(
     assert draft["status"] == "draft"
     assert draft["approved_at"] is None
     assert draft["approved_by"] is None
-    assert client.get(f"{url}/latest-approved").json() == original
-    assert client.get(f"{url}/versions").json()[0] == original
+    assert api.http.get(f"{url}/latest-approved").json() == original
+    assert api.http.get(f"{url}/versions").json()[0] == original
     assert api.history(artifact["artifact_id"])[0] == artifact_before
     assert api.stale(demo_client.id) == []
 
     approved = approve(parent_id, draft["id"])
     assert approved.status_code == 200
     assert approved.json()["newly_stale_artifact_version_ids"] == [artifact["id"]]
-    current = client.get(f"{url}/latest-approved").json()
+    current = api.http.get(f"{url}/latest-approved").json()
     assert current["id"] == draft["id"]
     assert current["status"] == "approved"
     assert current["data"] == draft["data"]
     assert current["approved_by"] == api.reviewer
     # The old source remains approved history; only the dependent artifact is stale.
-    assert client.get(f"{url}/versions").json()[0] == original
+    assert api.http.get(f"{url}/versions").json()[0] == original
     stale = api.history(artifact["artifact_id"])[0]
     assert stale["status"] == "stale"
     assert stale["stale_at"] is not None
@@ -100,10 +100,10 @@ def test_failed_staleness_marking_rolls_back_approval(
     try:
         with pytest.raises(RuntimeError, match="simulated marking failure"):
             approve(parent_id, draft["id"])
-        latest = client.get(f"{path}/{parent_id}/latest-approved")
+        latest = api.http.get(f"{path}/{parent_id}/latest-approved")
         assert latest.status_code == 200
         assert latest.json()["id"] == str(original.id)
-        history = client.get(f"{path}/{parent_id}/versions").json()
+        history = api.http.get(f"{path}/{parent_id}/versions").json()
         assert history[1]["status"] == "draft"
         assert history[1]["approved_at"] is None
         assert history[1]["approved_by"] is None

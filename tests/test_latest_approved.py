@@ -1,7 +1,7 @@
 """Approved retrieval against real PostgreSQL, for both versioned record types."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +12,7 @@ from src.versioning import (
     get_latest_approved_playbook_version,
 )
 
-APPROVAL_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
+APPROVAL_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture(params=["profile", "playbook"])
