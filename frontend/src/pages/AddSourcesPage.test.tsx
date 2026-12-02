@@ -220,12 +220,13 @@ test('shows a chosen file with its name and size, and Remove takes it out', asyn
   expect(screen.getByLabelText(`${TRANSCRIPT_BOX} file`)).toBeInTheDocument()
 })
 
-// #226: the transcript is any call or meeting we had with the client, and the box says so.
+// #226: the transcript is any call or meeting with the client, not the client's calls
+// with their own customers (#75 item 8), and the box says so.
 test('the transcript box names a call with the client and explains it', async () => {
   mockApi()
   await renderPage('c1')
 
-  const help = "A transcript of a call or meeting we had with this client."
+  const help = "A transcript of a call or meeting our team had with this client. Not the client's calls with their own customers."
   expect(box(TRANSCRIPT_BOX).getByText(help)).toBeInTheDocument()
   expect(screen.getByLabelText(`${TRANSCRIPT_BOX} file`)).toHaveAccessibleDescription(help)
   expect(screen.queryByRole('heading', { name: 'Sales call transcript' })).not.toBeInTheDocument()

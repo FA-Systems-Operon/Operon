@@ -28,7 +28,7 @@ const SLOTS: { kind: DocumentKind; title: string; missing: string; help?: string
     kind: 'transcript',
     title: 'Call transcript with the client',
     missing: 'the call transcript',
-    help: "A transcript of a call or meeting we had with this client.",
+    help: "A transcript of a call or meeting our team had with this client. Not the client's calls with their own customers.",
   },
   { kind: 'intake', title: 'Intake answers', missing: 'the intake answers' },
 ]
