@@ -5,10 +5,9 @@ import json
 import uuid
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from src.ai.source_prompt import SourceInput, SourceLinkedProfile, parse_source_profile
+from src.ai.source_prompt import SourceInput, parse_source_profile
 from src.models import ClientProfileVersion, DocumentKind, ExtractedText
 from src.profile_flags import MANDATORY_FIELDS
 
@@ -51,10 +50,10 @@ def conflict_case():
     return payload, sources
 
 
-def test_missing_fields_are_exactly_the_nine_business_requirements():
+def test_missing_fields_are_required_when_no_name_or_onboarding_details_are_supplied():
     draft = parse_source_profile(json.dumps(empty_profile()), [])
     assert draft.assessment.missing_fields == list(MANDATORY_FIELDS)
-    assert "name" not in draft.assessment.missing_fields
+    assert "name" in draft.assessment.missing_fields
     # Client/model claims that the profile is complete are recomputed.
     payload = {
         **empty_profile(),
@@ -76,7 +75,7 @@ def test_each_mandatory_field_can_be_backed_by_either_source(field):
         }
         draft = parse_source_profile(json.dumps(payload), [source])
         assert field not in draft.assessment.missing_fields
-        assert len(draft.assessment.missing_fields) == 8
+        assert len(draft.assessment.missing_fields) == len(MANDATORY_FIELDS) - 1
         payload["source_references"] = []
         with pytest.raises(ValueError, match="Missing source references"):
             parse_source_profile(json.dumps(payload), [source])
@@ -84,8 +83,8 @@ def test_each_mandatory_field_can_be_backed_by_either_source(field):
 
 @pytest.mark.parametrize("field", MANDATORY_FIELDS)
 def test_blank_onboarding_values_are_invalid(field):
-    with pytest.raises(ValidationError):
-        SourceLinkedProfile.model_validate({**empty_profile(), field: " \n "})
+    with pytest.raises(ValueError):
+        parse_source_profile(json.dumps({**empty_profile(), field: " \n "}), [])
 
 
 def test_conflict_preserves_alternatives_without_selecting_a_winner(conflict_case):

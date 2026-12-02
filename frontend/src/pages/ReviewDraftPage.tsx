@@ -175,6 +175,9 @@ function LoadedDraft({ draft, back, saved, onSaved, onRejected, canReview }: {
   const rowFlag = (row: ReviewRow) => row.flag === 'missing' && rowEdited(row)
     && fieldValue(session.currentData, row.key as EditablePath) != null ? null : row.flag
   // Evidence always comes from the original version, even after a correction.
+  const draftName = fieldValue(session.currentData, 'name')
+  const normalizeName = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ').replace(/ llc$/, '')
+  const checkClientName = typeof draftName === 'string' && draftName.trim() !== '' && normalizeName(draftName) !== normalizeName(client.name)
   const { rows, unsupported } = (editable ? editableReviewRows : reviewRows)(version.data)
   const selected = rows.find((row) => row.key === selectedKey) ?? rows[0]
   async function save() {
@@ -318,6 +321,9 @@ function LoadedDraft({ draft, back, saved, onSaved, onRejected, canReview }: {
         </p>
       </header>
 
+      {checkClientName && (
+        <p className="review-flag">Check the client name. The draft names “{draftName}” and the selected client is “{client.name}”.</p>
+      )}
       {dirty && <p role="status" className="field-note">Unsaved local changes. Information checks apply to unchanged fields.</p>}
       {!dirty && saved && saveStatus !== 'error' && saveStatus !== 'stale' && <p role="status" className="field-note">Draft edits saved.</p>}
       {version.status === 'approved' && (

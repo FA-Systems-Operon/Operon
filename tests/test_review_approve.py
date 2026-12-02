@@ -59,8 +59,9 @@ def draft(db_session, profile_factory):
 
 
 @pytest.fixture
-def reviewer(sign_in):
-    return sign_in(Role.REVIEWER)
+def reviewer(sign_in, assign_all_clients):
+    http, user = sign_in(Role.REVIEWER)
+    return http, assign_all_clients(user)
 
 
 def test_approve_saves_draft_as_new_approved_version(db_session, draft, reviewer):
@@ -207,7 +208,7 @@ def test_approve_marks_artifacts_from_older_versions_stale(
 
 def test_simultaneous_approvals_have_one_winner(db_session, draft, reviewer):
     # Plain values only: the threads must not touch the test's own session.
-    approver = SimpleNamespace(id=reviewer[1].id)
+    approver = SimpleNamespace(id=reviewer[1].id, role=reviewer[1].role)
     profile_id, version_id = draft.client_profile_id, draft.id
     barrier = Barrier(2)
 

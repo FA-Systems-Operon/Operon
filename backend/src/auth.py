@@ -5,7 +5,7 @@ import os
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from argon2 import PasswordHasher
@@ -60,7 +60,7 @@ class TooManyAttempts(Exception):
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def normalize_email(email: str) -> str:
@@ -360,6 +360,15 @@ def require_role(*roles: Role):
     return check
 
 
-# Changing a draft or approving a version needs a signed-in reviewer or admin, and
-# the CSRF header (checked by current_auth for every non-GET request).
+# Admin is included on every gate: that role can perform every application action.
+# Viewer is on none of them.
+CurrentUser = Annotated[User, Depends(current_user)]
+AdminUser = Annotated[User, Depends(require_role(Role.ADMIN))]
+# Uploading sources and starting intake.
+StaffUser = Annotated[User, Depends(require_role(Role.STAFF, Role.ADMIN))]
+# Viewing drafts, editing them, and approving or rejecting them.
 ReviewerUser = Annotated[User, Depends(require_role(Role.REVIEWER, Role.ADMIN))]
+# Reading client records. Which clients is limited by src.client_scope (#149).
+RecordUser = Annotated[
+    User, Depends(require_role(Role.STAFF, Role.REVIEWER, Role.ADMIN))
+]

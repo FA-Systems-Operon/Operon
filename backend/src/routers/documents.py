@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
-from src.auth import current_user
+from src.auth import RecordUser, StaffUser
+from src.client_scope import ensure_client_access
 from src.config import settings
 from src.db import get_db
 from src.document_extraction import (
@@ -19,7 +20,7 @@ from src.document_extraction import (
     extract_document,
     validate_document,
 )
-from src.models import Client, DocumentKind, ExtractedText, SourceDocument, User
+from src.models import Client, DocumentKind, ExtractedText, SourceDocument
 from src.schemas import ExtractedTextOut, SourceDocumentOut
 from src.storage import DocumentStorage, get_storage
 
@@ -33,8 +34,11 @@ Storage = Annotated[DocumentStorage, Depends(get_storage)]
 
 
 @router.get("", response_model=list[SourceDocumentOut])
-def list_documents(client_id: uuid.UUID, db: DbSession) -> list[SourceDocument]:
+def list_documents(
+    client_id: uuid.UUID, db: DbSession, user: RecordUser
+) -> list[SourceDocument]:
     """Return all documents belonging to a client."""
+    ensure_client_access(db, user, client_id)
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     return list(
@@ -53,10 +57,11 @@ def upload_document(
     file: UploadFile,
     db: DbSession,
     storage: Storage,
-    actor: Annotated[User, Depends(current_user)],
+    staff: StaffUser,
     kind: Annotated[DocumentKind | None, Form()] = None,
 ) -> SourceDocument:
     """Store an uploaded file against a client and record its metadata."""
+    ensure_client_access(db, staff, client_id)
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
 
@@ -97,7 +102,7 @@ def upload_document(
     try:
         record_audit_event(
             db,
-            actor_id=actor.id,
+            actor_id=staff.id,
             action=AuditAction.UPLOAD,
             object_type="source_document",
             object_id=document_id,
@@ -126,6 +131,7 @@ def extract_document_text(
     document_id: uuid.UUID,
     db: DbSession,
     storage: Storage,
+    staff: StaffUser,
     force: Annotated[
         bool,
         Query(
@@ -134,6 +140,7 @@ def extract_document_text(
     ] = False,
 ) -> ExtractedText:
     """Extract and save a client's document text, or return its saved result."""
+    ensure_client_access(db, staff, client_id, "Document not found")
     try:
         return extract_document(client_id, document_id, db, storage, force=force)
     except DocumentNotFoundError as exc:
@@ -154,9 +161,10 @@ def extract_document_text(
 
 @router.get("/{document_id}/text", response_model=ExtractedTextOut)
 def get_document_text(
-    client_id: uuid.UUID, document_id: uuid.UUID, db: DbSession
+    client_id: uuid.UUID, document_id: uuid.UUID, db: DbSession, user: RecordUser
 ) -> ExtractedText:
     """Read saved text without performing extraction; scope lookup to the client."""
+    ensure_client_access(db, user, client_id, "Extracted text not found")
     result = db.scalar(
         select(ExtractedText)
         .join(ExtractedText.document)
@@ -172,9 +180,10 @@ def get_document_text(
 
 @router.get("/{document_id}", response_model=SourceDocumentOut)
 def get_document(
-    client_id: uuid.UUID, document_id: uuid.UUID, db: DbSession
+    client_id: uuid.UUID, document_id: uuid.UUID, db: DbSession, user: RecordUser
 ) -> SourceDocument:
     """Return a document's metadata, only if it belongs to this client."""
+    ensure_client_access(db, user, client_id, "Document not found")
     # Filtering on client_id as well as id keeps clients isolated: another
     # client's document ID gets the same 404 as an ID that doesn't exist.
     document = db.scalar(

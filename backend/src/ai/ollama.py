@@ -82,7 +82,12 @@ class OllamaProvider:
             len(text),
         )
         return ModelResponse(
-            text=text, provider=self.name, model=self.model, duration_ms=duration_ms
+            text=text,
+            provider=self.name,
+            model=self.model,
+            duration_ms=duration_ms,
+            prompt_tokens=_token_count(body.get("prompt_eval_count")),
+            output_tokens=_token_count(body.get("eval_count")),
         )
 
     def list_models(self, *, timeout: float | None = None) -> list[str]:
@@ -129,3 +134,10 @@ class OllamaProvider:
             return response.json()
         except ValueError as error:
             raise ProviderResponseError(f"Ollama {path} reply is not JSON") from error
+
+
+def _token_count(value) -> int | None:
+    """A token count from Ollama's reply, or None if it's absent or not a number."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None

@@ -199,6 +199,19 @@ class OnboardingJob(Base):
     finished_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # What the latest attempt's model calls used (#161), saved whether the
+    # attempt succeeded or failed. Empty until the model has answered once.
+    model_provider: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # 1, or 2 when the repair attempt ran.
+    model_calls: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # Totals over those calls; null if the provider didn't report a count.
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    model_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     result_version: Mapped["ClientProfileVersion | None"] = relationship()
 

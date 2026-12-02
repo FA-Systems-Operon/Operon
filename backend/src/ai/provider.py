@@ -14,6 +14,9 @@ class ModelResponse:
     provider: str
     model: str
     duration_ms: int
+    # Token counts as the provider reports them; None when it doesn't (#161).
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class ProviderError(Exception):
@@ -63,9 +66,11 @@ def get_provider() -> ModelProvider:
     from src.ai.redaction import RedactingProvider
 
     name = settings.AI_PROVIDER.strip().lower()
+    if name == "gemini":
+        return RedactingProvider(_gemini_provider())
     if name != "ollama":
         raise ProviderConfigError(
-            f"Unknown AI_PROVIDER {settings.AI_PROVIDER!r}. Supported: 'ollama'."
+            f"Unknown AI_PROVIDER {settings.AI_PROVIDER!r}. Supported: 'ollama', 'gemini'."
         )
     if not settings.OLLAMA_MODEL:
         raise ProviderConfigError(
@@ -78,4 +83,19 @@ def get_provider() -> ModelProvider:
             model=settings.OLLAMA_MODEL,
             timeout=settings.OLLAMA_TIMEOUT_SECONDS,
         )
+    )
+
+
+def _gemini_provider() -> ModelProvider:
+    """The managed model used by the hosting spike (#221)."""
+    from src.ai.gemini import GeminiProvider
+
+    if not settings.GEMINI_API_KEY or not settings.GEMINI_MODEL:
+        raise ProviderConfigError(
+            "AI_PROVIDER=gemini needs GEMINI_API_KEY and GEMINI_MODEL in your .env."
+        )
+    return GeminiProvider(
+        api_key=settings.GEMINI_API_KEY,
+        model=settings.GEMINI_MODEL,
+        timeout=settings.GEMINI_TIMEOUT_SECONDS,
     )

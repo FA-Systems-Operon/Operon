@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import delete, insert
@@ -46,7 +46,7 @@ def test_stores_unicode_text_and_extraction_timestamp(db_session, source_documen
 
 
 def test_updating_text_refreshes_extraction_timestamp(db_session, source_document):
-    original_timestamp = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    original_timestamp = datetime(2000, 1, 1, tzinfo=UTC)
     result = ExtractedText(
         document=source_document,
         text="First result",
