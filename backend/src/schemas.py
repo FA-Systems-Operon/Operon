@@ -83,6 +83,14 @@ class OnboardingJobOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # What the latest attempt's model calls used (#161).
+    model_provider: str | None
+    model_name: str | None
+    prompt_version: str | None
+    model_calls: int
+    prompt_tokens: int | None
+    output_tokens: int | None
+    model_duration_ms: int | None
 
 
 class ClientProfileOut(BaseModel):

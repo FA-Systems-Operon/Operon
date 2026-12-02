@@ -523,6 +523,30 @@ failed pair again resets its attempts.
 For an existing database, apply `backend/migrations/005_add_onboarding_job_retries.sql`
 after 004.
 
+## Run details: model, prompt version, tokens and time (#161)
+
+Every onboarding job records what its latest attempt sent to the model, whether
+the attempt succeeded or failed. The status endpoint returns these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `model_provider`, `model_name` | Which provider and model answered (e.g. `ollama`, `qwen2.5:7b`). |
+| `prompt_version` | `source-profile-` plus a 12-character hash of the prompt instructions, the repair instructions and the response schema. It changes whenever any of them changes, and never depends on the client's documents. |
+| `model_calls` | `1`, or `2` when the repair attempt ran. `0` if the model never answered (for example a missing model setting or an unreadable document). |
+| `prompt_tokens`, `output_tokens` | Totals over those calls, as reported by Ollama (`prompt_eval_count`, `eval_count`). `null` if a reply didn't include a count. |
+| `model_duration_ms` | Total time spent waiting for the model. The whole job's time is `finished_at - started_at`. |
+
+Each new attempt starts with empty values, and starting a failed pair again
+clears them. Only this metadata is saved, never the prompt or the reply text.
+
+For an existing database, apply `backend/migrations/013_add_onboarding_job_run_fields.sql`
+after 012:
+
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/migrations/013_add_onboarding_job_run_fields.sql
+```
+
 
 ## Missing onboarding information and potential conflicts (#43)
 

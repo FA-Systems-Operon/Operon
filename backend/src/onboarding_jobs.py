@@ -32,8 +32,14 @@ from pydantic import ValidationError
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from src.ai.provider import ProviderConfigError, ProviderError, get_provider
-from src.ai.source_prompt import SourceInput, generate_source_profile
+from src.ai.provider import (
+    ModelProvider,
+    ModelResponse,
+    ProviderConfigError,
+    ProviderError,
+    get_provider,
+)
+from src.ai.source_prompt import SourceInput, generate_source_profile, prompt_version
 from src.audit import AuditAction, record_audit_event
 from src.config import settings
 from src.db import SessionLocal
@@ -183,6 +189,8 @@ def _claim(db: Session, job_id: uuid.UUID) -> OnboardingJob | None:
             started_at=now,
             lease_expires_at=now + timedelta(seconds=settings.JOB_TIMEOUT_SECONDS),
             next_attempt_at=None,
+            # A new attempt starts with no model calls of its own (#161).
+            **run_fields(None),
         )
     ).rowcount
     db.commit()
@@ -197,15 +205,17 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
     """Run a claimed job and record the outcome of this attempt."""
     job_id, attempt = job.id, job.attempts
     started = time.perf_counter()
+    model = None
     log.info("Onboarding job %s attempt %s started", job_id, attempt)
     try:
         for document_id in _document_ids(job):
             # Reuses text that was already extracted.
             extract_document(job.client_id, document_id, db, storage)
         sources = _job_sources(db, job)
+        model = RecordingProvider(get_provider())
         # The model call happens outside any transaction, so no row locks
         # are held while a local model takes its time.
-        draft = generate_source_profile(sources, get_provider())
+        draft = generate_source_profile(sources, model)
         profile = _profile_for(db, job.client_id)
         version = save_source_profile(db, profile.id, draft)
         # Same transaction as the draft: if this attempt lost its claim, the
@@ -218,6 +228,7 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
             result_version_id=version.id,
             error=None,
             finished_at=_now(),
+            **run_fields(model),
         ):
             db.rollback()
             log.warning("Onboarding job %s lost its claim; draft discarded", job_id)
@@ -247,7 +258,7 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
         # The traceback's exception messages are withheld by the log formatter
         # (src.logging_config), since they can quote model output or SQL values.
         log.exception("Onboarding job %s attempt %s failed", job_id, attempt)
-        _record_failure(db, job_id, attempt, error)
+        _record_failure(db, job_id, attempt, error, run_fields(model))
 
 
 def _finish_attempt(db: Session, job_id: uuid.UUID, attempt: int, **values) -> bool:
@@ -266,9 +277,17 @@ def _finish_attempt(db: Session, job_id: uuid.UUID, attempt: int, **values) -> b
 
 
 def _record_failure(
-    db: Session, job_id: uuid.UUID, attempt: int, error: Exception
+    db: Session,
+    job_id: uuid.UUID,
+    attempt: int,
+    error: Exception,
+    run: dict | None = None,
 ) -> None:
-    """Schedule a retry for temporary failures with attempts left, else fail."""
+    """Schedule a retry for temporary failures with attempts left, else fail.
+
+    `run` is this attempt's run_fields(), so a failed run still shows what
+    the model was asked and how long it took.
+    """
     message = _describe(error)[:MAX_ERROR_LENGTH]
     now = _now()
     if _is_retryable(error) and attempt <= settings.JOB_RETRY_ATTEMPTS:
@@ -280,6 +299,7 @@ def _record_failure(
         }
     else:
         values = {"status": JobStatus.FAILED, "finished_at": now, "error": message}
+    values.update(run or {})
     try:
         if not _finish_attempt(db, job_id, attempt, **values):
             log.warning("Onboarding job %s lost its claim before failing", job_id)
@@ -367,6 +387,56 @@ def _profile_for(db: Session, client_id: uuid.UUID) -> ClientProfile:
         db.add(profile)
         db.flush()
     return profile
+
+
+class RecordingProvider:
+    """Passes each call to the real provider and keeps the replies (#161).
+
+    Only the replies' metadata is saved (model, tokens, time), never their text.
+    """
+
+    def __init__(self, inner: ModelProvider):
+        self.inner = inner
+        self.responses: list[ModelResponse] = []
+
+    def generate(self, prompt: str, **kwargs) -> ModelResponse:
+        response = self.inner.generate(prompt, **kwargs)
+        self.responses.append(response)
+        return response
+
+
+def run_fields(model: RecordingProvider | None) -> dict:
+    """Job columns describing one attempt's model calls (#161).
+
+    Empty values when the model never answered, e.g. a missing setting or a
+    document that couldn't be read. Token totals are null if any reply had no
+    count, so a partial total is never shown as the real one.
+    """
+    responses = model.responses if model is not None else []
+    if not responses:
+        return {
+            "model_provider": None,
+            "model_name": None,
+            "prompt_version": None,
+            "model_calls": 0,
+            "prompt_tokens": None,
+            "output_tokens": None,
+            "model_duration_ms": None,
+        }
+    return {
+        "model_provider": responses[-1].provider,
+        "model_name": responses[-1].model,
+        "prompt_version": prompt_version(),
+        "model_calls": len(responses),
+        "prompt_tokens": _total(response.prompt_tokens for response in responses),
+        "output_tokens": _total(response.output_tokens for response in responses),
+        "model_duration_ms": sum(response.duration_ms for response in responses),
+    }
+
+
+def _total(counts) -> int | None:
+    counts = list(counts)
+    return None if any(count is None for count in counts) else sum(counts)
 
 
 def _describe(error: Exception) -> str:
