@@ -363,7 +363,7 @@ Release 1 tests whether giving the agent context from the Brain improves the dra
 - Name milestone releases `Release <number> (Iteration <number>)`, so the release number is visible independently of the version tag.
 - [Release 1 (Iteration 4)](https://github.com/FA-Systems-Operon/Operon/releases/tag/v0.4) uses the existing `v0.4` tag and is a full release, with **Pre-release** disabled.
 - Name iteration previews `Iteration <number>` and mark them **Pre-release**. An iteration preview is distinct from a milestone release.
-- Name the next milestone `Release 2 (Iteration <number>)`, using its actual delivery iteration. Agree on its unique version tag before publishing, and record that tag here and in the release notes. The exact Release 2 tag is not yet decided.
+- Name the next milestone `Release 2 (Iteration <number>)`, using its delivery iteration and a matching `v0.<iteration>` tag, following Release 1’s `v0.4` convention. Publish it as a full release with **Pre-release** disabled.
 - Preserve published tags and their target commits; changing a release title or pre-release status does not require replacing its tag.
 
 ---
