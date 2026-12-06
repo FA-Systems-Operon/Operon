@@ -357,6 +357,15 @@ Release 1 tests whether giving the agent context from the Brain improves the dra
 | Release 2 | January 29, 2027 | Launch preparation and client communication workflows. | Not yet released |
 | Final Release | April 13, 2027 | Reliability, evaluation, deployment and handover. Early performance analysis if reliable data is available. | Not yet released |
 
+
+### Release naming convention
+
+- Name milestone releases `Release <number> (Iteration <number>)`, so the release number is visible independently of the version tag.
+- [Release 1 (Iteration 4)](https://github.com/FA-Systems-Operon/Operon/releases/tag/v0.4) uses the existing `v0.4` tag and is a full release, with **Pre-release** disabled.
+- Name iteration previews `Iteration <number>` and mark them **Pre-release**. An iteration preview is distinct from a milestone release.
+- Name the next milestone `Release 2 (Iteration <number>)`, using its actual delivery iteration. Agree on its unique version tag before publishing, and record that tag here and in the release notes. The exact Release 2 tag is not yet decided.
+- Preserve published tags and their target commits; changing a release title or pre-release status does not require replacing its tag.
+
 ---
 
 ## Contributing
