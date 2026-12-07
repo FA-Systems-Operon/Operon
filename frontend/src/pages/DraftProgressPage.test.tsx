@@ -63,7 +63,7 @@ function statusChecks(fetchMock: ReturnType<typeof mockApi>) {
 }
 
 function renderPage(clientId: string | null = 'c1', jobId: string | null = 'j1') {
-  render(<DraftProgressPage clientId={clientId} jobId={jobId} pollMs={5} />)
+  render(<DraftProgressPage canReview clientId={clientId} jobId={jobId} pollMs={5} />)
 }
 
 // One step of the list. "Queued" is also a Run status, so look only in the steps.
@@ -152,6 +152,14 @@ test('follows the job from queued to drafting to ready, then stops asking', asyn
   expect(checks).toBe(3)
   await new Promise((resolve) => setTimeout(resolve, 30))
   expect(statusChecks(fetchMock)).toBe(checks)
+})
+
+test('a completed job stays visible without an Open draft link for Staff', async () => {
+  mockApi([[200, SUCCEEDED]])
+  render(<DraftProgressPage canReview={false} clientId="c1" jobId="j1" />)
+
+  expect(await screen.findByText('The draft is ready for a reviewer.')).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Open draft' })).not.toBeInTheDocument()
 })
 
 test('shows the files and queue times, and a running timer while drafting', async () => {
@@ -266,7 +274,7 @@ test('an unknown job says the draft was not found', async () => {
 test('keeps asking when a status check fails, and recovers', async () => {
   const fetchMock = mockApi([new TypeError('Failed to fetch'), [200, RUNNING]])
   // A slower next check, so the error stays on screen long enough to be seen.
-  render(<DraftProgressPage clientId="c1" jobId="j1" pollMs={200} />)
+  render(<DraftProgressPage canReview clientId="c1" jobId="j1" pollMs={200} />)
 
   expect(await screen.findByRole('alert')).toHaveTextContent(
     "Couldn't load the draft's status. Trying again…",
@@ -313,7 +321,7 @@ test.each([
         }),
   )
   vi.stubGlobal('fetch', fetchMock)
-  const { unmount } = render(<DraftProgressPage clientId="c1" jobId="j1" pollMs={5} />)
+  const { unmount } = render(<DraftProgressPage canReview clientId="c1" jobId="j1" pollMs={5} />)
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(JOB_URL))
 
   unmount()
@@ -345,7 +353,7 @@ test('waits while the tab is hidden, and checks as soon as it is shown', async (
 test('stops asking when nothing changes for a while, and Check again resumes', async () => {
   const user = userEvent.setup()
   const fetchMock = mockApi([[200, RUNNING]])
-  render(<DraftProgressPage clientId="c1" jobId="j1" pollMs={5} stallMs={30} />)
+  render(<DraftProgressPage canReview clientId="c1" jobId="j1" pollMs={5} stallMs={30} />)
 
   expect(await screen.findByText(/this page stopped checking/)).toBeInTheDocument()
   const checks = statusChecks(fetchMock)

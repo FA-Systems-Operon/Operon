@@ -221,7 +221,7 @@ test('says so when users and clients cannot be loaded', async () => {
 test('only admins get the Client access link in the menu', () => {
   vi.stubGlobal('fetch', vi.fn(() => reply(200, [])))
   const nav = (isAdmin: boolean) => (
-    <TopNav active={null} path="/" onLogout={async () => {}} isLoggingOut={false} isAdmin={isAdmin} />
+    <TopNav active={null} path="/" onLogout={async () => {}} isLoggingOut={false} isAdmin={isAdmin} canReview={isAdmin} />
   )
 
   const { rerender } = render(nav(false))
