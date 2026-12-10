@@ -86,12 +86,14 @@ def test_reject_marks_draft_rejected_with_reason_and_no_new_version(
 
 @pytest.mark.parametrize("reason", ["", "   ", "x" * 501])
 def test_reject_requires_short_nonblank_reason(client, db_session, draft, reason):
+    before = set(db_session.scalars(select(AuditEvent.id)).all())
     response = client.post(reject_url(draft), json={"reason": reason})
 
     assert response.status_code == 422
     db_session.refresh(draft)
     assert draft.status == ReviewStatus.IN_REVIEW
     assert draft.rejection_reason is None
+    assert set(db_session.scalars(select(AuditEvent.id)).all()) == before
 
 
 def test_reject_without_reason_is_422(client, draft):
