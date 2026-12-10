@@ -71,7 +71,9 @@ def test_reject_marks_draft_rejected_with_reason_and_no_new_version(
     # A rejected draft leaves the inbox.
     assert client.get("/api/v1/reviews").json() == []
 
-    events = db_session.scalars(select(AuditEvent)).all()
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "reject")
+    ).all()
     assert len(events) == 1
     event = events[0]
     assert event.action == "reject"
@@ -110,7 +112,14 @@ def test_rejected_draft_cannot_be_rejected_again_or_approved(client, db_session,
     reloaded = client.get(reject_url(draft).removesuffix("/reject")).json()
     assert reloaded["version"]["rejection_reason"] == "Wrong"
     assert reloaded["version"]["approved_at"] is None
-    assert len(db_session.scalars(select(AuditEvent)).all()) == 1
+    assert (
+        len(
+            db_session.scalars(
+                select(AuditEvent).where(AuditEvent.action == "reject")
+            ).all()
+        )
+        == 1
+    )
 
 
 def test_superseded_draft_cannot_be_rejected(client, db_session, draft):

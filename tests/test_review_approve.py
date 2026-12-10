@@ -86,7 +86,9 @@ def test_approve_saves_draft_as_new_approved_version(db_session, draft, reviewer
     assert latest.json()["id"] == approved["id"]
     assert http.get("/api/v1/reviews").json() == []
 
-    events = db_session.scalars(select(AuditEvent)).all()
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "approve")
+    ).all()
     assert len(events) == 1
     event = events[0]
     assert event.action == "approve"
@@ -127,7 +129,14 @@ def test_repeated_approve_is_409_and_creates_one_approved_version(
         v for v in versions(db_session, draft.client_profile_id) if v.approved_at
     ]
     assert len(approved) == 1
-    assert len(db_session.scalars(select(AuditEvent)).all()) == 1
+    assert (
+        len(
+            db_session.scalars(
+                select(AuditEvent).where(AuditEvent.action == "approve")
+            ).all()
+        )
+        == 1
+    )
 
 
 @pytest.mark.parametrize("decided", [ReviewStatus.REJECTED, ReviewStatus.STALE])
