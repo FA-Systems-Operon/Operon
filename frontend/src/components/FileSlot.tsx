@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { useState, type ChangeEvent, type DragEvent } from 'react'
 import { ACCEPT, formatSize } from '../sourceFiles'
 

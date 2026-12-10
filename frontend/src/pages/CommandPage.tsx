@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { addSourcesHref } from '../router'
 
 // Command, the home page. Only the "New intake" entry point exists so far.

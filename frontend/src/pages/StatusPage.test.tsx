@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach, test } from 'vitest'
 import userEvent from '@testing-library/user-event'
