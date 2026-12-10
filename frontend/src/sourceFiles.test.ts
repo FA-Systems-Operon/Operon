@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { expect, test } from 'vitest'
 import { ApiError } from './api'
 import { checkFile, describeUploadError, formatSize, MAX_UPLOAD_BYTES } from './sourceFiles'

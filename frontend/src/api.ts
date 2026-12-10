@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { getCsrfToken, type AuthUser } from './auth'
 import type { SourceLinkedDraft } from './components/draftSources'
 

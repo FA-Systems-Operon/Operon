@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { useSyncExternalStore } from 'react'
 
 export type Route = {

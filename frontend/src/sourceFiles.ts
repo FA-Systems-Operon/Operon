@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { ApiError } from './api'
 
 // Same default as the API's MAX_UPLOAD_BYTES. The server still checks every file;

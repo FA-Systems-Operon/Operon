@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Endpoints for creating, listing and looking up clients."""
 
 import uuid

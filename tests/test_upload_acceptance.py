@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """AT 3.1 (#47): Given a staff member on the upload screen, when they upload a
 transcript and intake answers for a client, then a job is saved as "pending" and
 a draft profile is generated without any manual steps.

@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Tests for the client endpoints: create, list and lookup."""
 
 import uuid
