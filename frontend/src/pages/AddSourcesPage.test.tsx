@@ -9,7 +9,7 @@ const CLIENTS = [
   { id: 'c2', name: 'acme plumbing', created_at: '2026-10-29T00:00:00Z' },
 ]
 
-const TRANSCRIPT_BOX = 'Sales call transcript'
+const TRANSCRIPT_BOX = 'Call transcript with the client'
 const INTAKE_BOX = 'Intake answers'
 
 type Reply = [status: number, body: unknown]
@@ -126,7 +126,7 @@ test('asks for a client and both files before it can upload', async () => {
   ])
   expect(submitButton()).toBeDisabled()
   expect(status()).toHaveTextContent(
-    'Choose a client and add the sales call transcript and the intake answers to continue. ' +
+    'Choose a client and add the call transcript and the intake answers to continue. ' +
       'The draft takes about a minute.',
   )
 })
@@ -138,7 +138,7 @@ test('opens with the client from the Brain page already chosen', async () => {
   expect(picker).toHaveValue('c1')
   expect(screen.getByText('PB')).toBeInTheDocument()
   expect(status()).toHaveTextContent(
-    'Add the sales call transcript and the intake answers to continue.',
+    'Add the call transcript and the intake answers to continue.',
   )
 })
 
@@ -215,10 +215,22 @@ test('shows a chosen file with its name and size, and Remove takes it out', asyn
   expect(box(TRANSCRIPT_BOX).getByText('3 B')).toBeInTheDocument()
   expect(status()).toHaveTextContent('Add the intake answers to continue.')
 
-  await user.click(screen.getByRole('button', { name: 'Remove sales call transcript' }))
+  await user.click(screen.getByRole('button', { name: 'Remove call transcript with the client' }))
 
   expect(screen.queryByText('call.txt')).not.toBeInTheDocument()
   expect(screen.getByLabelText(`${TRANSCRIPT_BOX} file`)).toBeInTheDocument()
+})
+
+// #226: the transcript is any call or meeting with the client, not the client's calls
+// with their own customers (#75 item 8), and the box says so.
+test('the transcript box names a call with the client and explains it', async () => {
+  mockApi()
+  await renderPage('c1')
+
+  const help = "A transcript of a call or meeting our team had with this client. Not the client's calls with their own customers."
+  expect(box(TRANSCRIPT_BOX).getByText(help)).toBeInTheDocument()
+  expect(screen.getByLabelText(`${TRANSCRIPT_BOX} file`)).toHaveAccessibleDescription(help)
+  expect(screen.queryByRole('heading', { name: 'Sales call transcript' })).not.toBeInTheDocument()
 })
 
 test('closing the file dialog without a file leaves the box empty', async () => {
