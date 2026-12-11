@@ -19,7 +19,7 @@ client-scoped source-link destination. Generic draft edits must invalidate or
 recompute completeness before presenting a current assessment.
 
 Supply optional `getSourceLabel(documentId)` using the host page's document
-metadata (for example, “Sales call transcript” and “Intake answers”). Without
+metadata (for example, “Call transcript with the client” and “Intake answers”). Without
 metadata, stable numbered source labels distinguish separate documents. Identical
 quotes in different documents retain separate links. Conflicting scalar values
 are labelled “Conflicting values”, rather than “Not extracted”.

@@ -312,7 +312,7 @@ function LoadedDraft({ draft, back, saved, onSaved, onRejected, canReview }: {
       <header className="review-draft-head">
         <div>
           <h1>{client.name}</h1>
-          <p className="lead">Draft from the sales call and intake answers</p>
+          <p className="lead">Draft from the call transcript and intake answers</p>
         </div>
         <p className="review-draft-meta">
           <span className="review-pill">{STATUS_LABELS[version.status]}</span>
