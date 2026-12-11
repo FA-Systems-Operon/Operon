@@ -6,7 +6,7 @@ Concordia University | SOEN 490 Capstone Project | 2026–2027
 
 **Project Sponsor:** FA Systems Technologies Inc.
 
-Operon is an internal web application that helps a small agency onboard clients. A staff member uploads a de-identified sales-call transcript and the client's intake answers. An AI agent drafts a client profile, links each field to the text it came from, and flags missing or conflicting information. A signed-in reviewer then edits, approves, or rejects the draft.
+Operon is an internal web application that helps a small agency onboard clients. A staff member uploads a de-identified transcript of a call with the client and the client's intake answers. An AI agent drafts a client profile, links each field to the text it came from, and flags missing or conflicting information. A signed-in reviewer then edits, approves, or rejects the draft.
 
 Nothing the agent writes becomes an approved profile without a named human reviewer approving it.
 
