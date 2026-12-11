@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -45,7 +46,7 @@ function fakeApi() {
         id: 'test-user',
         email: 'staff@example.com',
         display_name: 'Test User',
-        role: 'reviewer',
+        role: 'staff',
       }),
     } as Response
   }

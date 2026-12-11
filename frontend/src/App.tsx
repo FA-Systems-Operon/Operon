@@ -15,6 +15,11 @@ import LoginPage from './pages/LoginPage'
 import AcceptInvitePage from './pages/AcceptInvitePage'
 import InviteUserPage from './pages/InviteUserPage'
 import AuditLogPage from './pages/AuditLogPage'
+import BrainPage from './pages/BrainPage'
+import ClientPage from './pages/ClientPage'
+
+
+import ClientAccessPage from './pages/ClientAccessPage'
 
 import {
   getCurrentUser,
@@ -28,6 +33,10 @@ import { draftProgressHref, useRoute } from './router'
 type Page = {
   tab: Tab | null
   content: ReactNode
+}
+
+function canReviewDrafts(user: AuthUser | null): boolean {
+  return user?.role === 'reviewer' || user?.role === 'admin'
 }
 
 // Once both files are saved and the draft has started, follow it on its own page.
@@ -49,6 +58,15 @@ function pageFor(
   onSignedIn: (user: AuthUser) => void,
   currentUser: AuthUser | null,
 ): Page {
+  const canReview = canReviewDrafts(currentUser)
+  const canUseIntake = currentUser?.role === 'staff' || currentUser?.role === 'admin'
+  if ((path === '/reviews' || path === '/reviews/draft') && !canReview) {
+    return { tab: null, content: <p role="alert">Only Reviewers and Admins can open Reviews.</p> }
+  }
+  if ((path === '/sources/new' || path === '/sources/draft') && !canUseIntake) {
+    return { tab: null, content: <p role="alert">Only Staff and Admins can open intake pages.</p> }
+  }
+
   switch (path) {
     case '/login':
       return {
@@ -65,13 +83,29 @@ function pageFor(
       }
 
     case '/':
-      return { tab: 'command', content: <CommandPage /> }
+      return {
+        tab: 'command',
+        content: <CommandPage canStartIntake={canUseIntake} />,
+      }
 
     case '/brain':
       return {
         tab: 'brain',
-        content: <PlaceholderPage title="Brain" />,
+        content: <BrainPage />,
       }
+    case '/brain/client': {
+      const clientId = query.get('client')
+
+       return {
+        tab: 'brain',
+       content: (
+      <ClientPage
+        key={clientId ?? ''}
+        clientId={clientId}
+      />
+    ),
+  }
+}
 
     case '/workforce':
       return {
@@ -92,7 +126,7 @@ function pageFor(
             key={profileId ?? ''}
             profileId={profileId}
             versionId={versionId}
-            canReview={currentUser?.role !== 'viewer'}
+            canReview={canReview}
           />
         ),
       }
@@ -116,7 +150,14 @@ function pageFor(
       const jobId = query.get('job')
       return {
         tab: sourcesTab(),
-        content: <DraftProgressPage key={`${clientId}/${jobId}`} clientId={clientId} jobId={jobId} />,
+        content: (
+          <DraftProgressPage
+            key={`${clientId}/${jobId}`}
+            clientId={clientId}
+            jobId={jobId}
+            canReview={canReview}
+          />
+        ),
       }
     }
 
@@ -125,6 +166,9 @@ function pageFor(
 
     case '/audit':
       return { tab: null, content: <AuditLogPage user={currentUser} /> }
+
+    case '/access':
+      return { tab: null, content: <ClientAccessPage user={currentUser} /> }
 
     case '/status':
       return { tab: null, content: <StatusPage /> }
@@ -285,6 +329,7 @@ const page = pageFor(path, query, handleSignedIn, currentUser)
   path={path}
   onLogout={handleLogout}
   isAdmin={currentUser?.role === 'admin'}
+  canReview={canReviewDrafts(currentUser)}
   isLoggingOut={isLoggingOut}
   logoutError={logoutError}
 />

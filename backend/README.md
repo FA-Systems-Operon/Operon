@@ -68,6 +68,19 @@ matching from #156), at temperature 0 and seed 42:
 - Ollama's default context (4096 tokens) is enough: a prompt is about 1,000
   tokens, about 2,000 with the repair attempt.
 
+## Managed model for the hosting spike (#221)
+
+`AI_PROVIDER=gemini` sends model calls to Google's Gemini API instead of Ollama,
+through the same redaction (#170) and run records (#161). It needs
+`GEMINI_API_KEY` and `GEMINI_MODEL` (and optionally `GEMINI_TIMEOUT_SECONDS`,
+default 120). It exists to compare hosting options; the results and the open
+decision for FA Systems are in `docs/evaluation/hosting-spike-221.md`.
+
+- The key is sent in a request header only and never logged.
+- The free tier may let Google use requests to improve its products, so use it
+  with synthetic test data only, never real client documents.
+- The `/status` page still checks Ollama only.
+
 ## Dependencies (hashed lock files)
 
 `requirements.txt` (app) and `requirements-dev.txt` (tests) list the direct
@@ -153,6 +166,76 @@ docker compose up --build api db
 
 Alembic was removed on purpose for now. It should come back before we have any
 data we can't wipe (shared staging, prod, or real client data).
+
+## Production database roles (#214)
+
+In production nobody, including the app, uses the Postgres superuser day to day.
+`src/db_roles.py` sets up three roles:
+
+| Role | Used by | Can |
+|---|---|---|
+| `operon_migrator` | Whoever applies `migrations/*.sql` | Create, alter and drop tables (owns them) |
+| `operon_app` | The backend (`DATABASE_URL`) | Read, insert, update and delete rows only |
+| `operon_support` | A named person investigating a problem | Read only, except stored credentials |
+
+`compose.prod.yaml` connects the backend as `operon_app` and sets
+`AUTO_CREATE_TABLES=false`, because that role can't create the tables at startup.
+`src/create_schema.py` creates them instead, as `operon_migrator`.
+
+### First production setup
+
+Put the passwords in the server's `.env` (see `.env.example`), each one different,
+then:
+
+```bash
+# 1. Start only the database.
+docker compose -f compose.prod.yaml up -d postgres
+
+# 2. Create the roles, as the superuser. Rerun whenever a password changes.
+export ADMIN_DATABASE_URL='postgresql://operon_user:<superuser password>@postgres:5432/operon_prod'
+docker compose -f compose.prod.yaml run --rm \
+  -e ADMIN_DATABASE_URL -e OPERON_MIGRATOR_PASSWORD \
+  -e OPERON_APP_PASSWORD -e OPERON_SUPPORT_PASSWORD \
+  backend python -m src.db_roles
+
+# 3. Create the tables, as the migrator.
+export MIGRATOR_DATABASE_URL='postgresql://operon_migrator:<migrator password>@postgres:5432/operon_prod'
+docker compose -f compose.prod.yaml run --rm -e MIGRATOR_DATABASE_URL \
+  backend python -m src.create_schema
+
+# 4. Start everything.
+docker compose -f compose.prod.yaml up -d
+```
+
+Both scripts are safe to rerun. On a database that already has tables (made by the
+superuser before #214), step 2 moves them to `operon_migrator`, and step 3 does
+nothing.
+
+### Changing the schema later
+
+- **New table:** deploy the new code, then rerun step 3.
+- **Changed columns:** apply the SQL file as `operon_migrator`, not the superuser,
+  so the other two roles get access to anything it creates:
+
+  ```bash
+  docker compose -f compose.prod.yaml exec -T postgres \
+    psql -v ON_ERROR_STOP=1 -U operon_migrator -d operon_prod < backend/migrations/<file>.sql
+  ```
+
+If the superuser creates a table by mistake, rerun step 2.
+
+`operon_support` can't read stored credentials: `users.password_hash`,
+`sessions.token_hash`, `sessions.csrf_token_hash` and `invitations.token_hash`
+(`SECRET_COLUMNS` in `src/db_roles.py`). The app still can, to sign people in.
+Because of this, `SELECT *` on those three tables is refused for support: list the
+columns instead. A column added to them later stays hidden from support until
+step 2 or 3 is rerun.
+
+Note that inside the `postgres` container, `psql` doesn't ask for a password, so
+anyone who can run `docker` on the production server can connect as any role,
+including the superuser. Shell access to that server must be limited to the same
+named people. Who holds each password and server login is in the access policy on
+the wiki.
 
 ## Document kind and client list (#35)
 
@@ -453,14 +536,38 @@ failed pair again resets its attempts.
 For an existing database, apply `backend/migrations/005_add_onboarding_job_retries.sql`
 after 004.
 
+## Run details: model, prompt version, tokens and time (#161)
+
+Every onboarding job records what its latest attempt sent to the model, whether
+the attempt succeeded or failed. The status endpoint returns these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `model_provider`, `model_name` | Which provider and model answered (e.g. `ollama`, `qwen2.5:7b`). |
+| `prompt_version` | `source-profile-` plus a 12-character hash of the prompt instructions, the repair instructions and the response schema. It changes whenever any of them changes, and never depends on the client's documents. |
+| `model_calls` | `1`, or `2` when the repair attempt ran. `0` if the model never answered (for example a missing model setting or an unreadable document). |
+| `prompt_tokens`, `output_tokens` | Totals over those calls, as reported by Ollama (`prompt_eval_count`, `eval_count`). `null` if a reply didn't include a count. |
+| `model_duration_ms` | Total time spent waiting for the model. The whole job's time is `finished_at - started_at`. |
+
+Each new attempt starts with empty values, and starting a failed pair again
+clears them. Only this metadata is saved, never the prompt or the reply text.
+
+For an existing database, apply `backend/migrations/013_add_onboarding_job_run_fields.sql`
+after 012:
+
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/migrations/013_add_onboarding_job_run_fields.sql
+```
+
 
 ## Missing onboarding information and potential conflicts (#43)
 
 Source-linked drafts now extract these nullable, source-backed text fields:
 `business_number`, `website`, `domain_platform`, `meta_business_manager`,
 `facebook_page`, `instagram`, `phone_number`, `email`, and `business_address`.
-These nine fields are mandatory for completeness checks. Existing `name`, `needs`,
-and `goals` remain supported but are not mandatory. No restrictive business-number,
+The client name and these nine fields are mandatory for completeness checks.
+Needs and goals are optional. No restrictive business-number,
 URL, or domain-platform format rules are assumed. Account values are IDs, URLs, or
 handles, never passwords. Either source may supply a field.
 
@@ -478,6 +585,12 @@ conflicted scalar are removed only when they exactly duplicate already validated
 conflict alternatives; both claims remain preserved there. Paraphrased values
 still require model-supplied evidence. The direct source-draft API remains strict
 and does not apply this generation normalization.
+
+The selected client name stays outside the model prompt. When the documents
+identify different clients, the generated draft keeps the validated name
+alternatives and leaves name, needs and goals unset or empty. The review page
+also prompts the reviewer to check a populated name that differs from the
+selected client, even when the two documents agree.
 
 The generation prompt proposes `conflicts`, each with `field`, `explanation`, and
 exactly two `alternatives` containing `value`, `document_id`, and an exact `quote`.
@@ -764,3 +877,30 @@ Client-scoped route enforcement is tracked in #149. The shared permission check
 can query ClientAccess by user_id and client_id. The admin screen can use GET
 users, GET assigned clients and the existing GET clients endpoint, then refresh
 assignments after PUT or DELETE.
+
+## Client-scoped access (#149)
+
+Non-admins only reach the clients they are assigned to through the endpoints
+above. Admins reach every client without an assignment (#208). The shared check
+lives in `backend/src/client_scope.py`, and every client-scoped route calls it
+after its role check, so a wrong role still gets 403 first.
+
+- Routes for one client, document, onboarding job, profile, review draft or
+  artifact return 404 when the user isn't assigned to its client. The response is
+  the same as for a record that doesn't exist, so it doesn't reveal the client.
+  Nothing is written.
+- `GET /api/v1/clients`, the review inbox and `GET /api/v1/artifacts/stale` list
+  only assigned clients' rows. A user without assignments gets empty lists.
+- A non-admin who creates a client is assigned to it, recorded as
+  client_access_granted with themselves as actor and target user. An admin who
+  creates a client gets no assignment.
+- Revoking access applies on the user's next request.
+- Playbooks are shared across clients and aren't scoped. The audit log is
+  admin-only but uses the same filter, so it stays scoped if another role is
+  allowed later.
+
+New client-scoped routes should call `ensure_client_access`,
+`ensure_profile_access` or `ensure_artifact_access`, or filter lists with
+`client_filter`. In tests, `assign_all_clients` assigns a user to every client so
+tests of other behaviour aren't affected; `tests/test_client_scope.py` covers the
+check itself.

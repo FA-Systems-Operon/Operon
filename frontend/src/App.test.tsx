@@ -51,22 +51,30 @@ function activeTab() {
   return within(menu).queryByRole('link', { current: 'page' })
 }
 
-test('opens on Command with the New intake entry point', async () => {
+test.each([
+  { role: 'staff', canStartIntake: true },
+  { role: 'admin', canStartIntake: true },
+  { role: 'reviewer', canStartIntake: false },
+  { role: 'viewer', canStartIntake: false },
+])('Command shows the permitted intake action for $role', async ({ role, canStartIntake }) => {
+  vi.mocked(fetch).mockImplementation((input) =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role } : []),
+  )
   openAt('')
 
-  expect(
-    await screen.findByRole('heading', { name: 'Command' }),
-  ).toBeInTheDocument()
-
+  expect(await screen.findByRole('heading', { name: 'Command' })).toBeInTheDocument()
   expect(activeTab()).toHaveTextContent('Command')
 
-  expect(screen.getByRole('link', { name: 'New intake' })).toHaveAttribute(
-    'href',
-    '#/sources/new',
-  )
+  const intake = screen.queryByRole('link', { name: 'New intake' })
+  if (canStartIntake) {
+    expect(intake).toHaveAttribute('href', '#/sources/new')
+  } else {
+    expect(intake).not.toBeInTheDocument()
+  }
 })
 
-test('shows every menu item with its link', async () => {
+test('shows every reviewer menu item with its link', async () => {
+  mockReviewReplies()
   openAt('#/')
 
   const menu = within(
@@ -99,23 +107,34 @@ test('shows every menu item with its link', async () => {
   )
 })
 
-test.each([
-  ['#/brain', 'Brain'],
-  ['#/workforce', 'Workforce'],
-])('%s is an empty page with its tab marked', async (hash, title) => {
-  openAt(hash)
+test('Brain opens the client list with its tab marked', async () => {
+  openAt('#/brain')
 
   expect(
-    await screen.findByRole('heading', { name: title }),
+    await screen.findByRole('heading', { name: 'Clients' }),
   ).toBeInTheDocument()
 
-  expect(activeTab()).toHaveTextContent(title)
+  expect(activeTab()).toHaveTextContent('Brain')
 
-  // The only text is the title kept for screen readers.
-  expect(screen.getByRole('main').textContent).toBe(title)
+  expect(
+    await screen.findByText('No clients available.'),
+  ).toBeInTheDocument()
+})
+
+test('Workforce is an empty page with its tab marked', async () => {
+  openAt('#/workforce')
+
+  expect(
+    await screen.findByRole('heading', { name: 'Workforce' }),
+  ).toBeInTheDocument()
+
+  expect(activeTab()).toHaveTextContent('Workforce')
+
+  expect(screen.getByRole('main').textContent).toBe('Workforce')
 })
 
 test('Reviews opens the review inbox and marks the Reviews link', async () => {
+  mockReviewReplies()
   openAt('#/reviews')
 
   expect(
@@ -134,32 +153,78 @@ test('Reviews opens the review inbox and marks the Reviews link', async () => {
   ).toBeInTheDocument()
 })
 
-test('a draft link from the inbox opens that draft under Reviews', async () => {
-  const fetchMock = vi.fn().mockImplementation(() =>
-    jsonResponse({
-      version: { version_number: 2, status: 'draft', data: {}, created_at: '2026-11-09T14:03:00Z' },
+test.each(['reviewer', 'admin'])('draft review buttons are available to %s', async (role) => {
+  const fetchMock = vi.fn((url: string) => {
+    if (url === '/api/v1/me') {
+      return jsonResponse({ ...mockUser, role })
+    }
+
+    return jsonResponse({
+      version: {
+        version_number: 2,
+        status: 'draft',
+        data: {},
+        created_at: '2026-11-09T14:03:00Z',
+      },
       client: { id: 'c1', name: 'Plateau Basements' },
       documents: [],
-    }),
-  )
+    })
+  })
+
   vi.stubGlobal('fetch', fetchMock)
   openAt('#/reviews/draft?profile=p1&version=v2')
 
   expect(await screen.findByRole('heading', { name: 'Plateau Basements' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute('aria-current', 'page')
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/reviews/profiles/p1/versions/v2')
+
+  for (const name of ['Save changes', 'Approve', 'Reject']) {
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  }
 })
 
-test('Add sources opens under the Brain tab with the client from the link', async () => {
+test.each(['staff', 'viewer'])('%s cannot open Reviews or fetch its data', async (role) => {
+  vi.mocked(fetch).mockImplementation((input) =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role } : []),
+  )
+  openAt('#/reviews')
+  const message = 'Only Reviewers and Admins can open Reviews.'
+  expect(await screen.findByText(message)).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Reviews/ })).not.toBeInTheDocument()
+
+  navigate('#/reviews/draft?profile=p1&version=v2')
+  expect(screen.getByText(message)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+  expect(urls.filter(url => url.startsWith('/api/v1/reviews'))).toEqual([])
+})
+
+test.each(['reviewer', 'viewer'])('%s cannot open intake links or load intake data', async (role) => {
+  vi.mocked(fetch).mockImplementation(input =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role } : []),
+  )
+
+  openAt('#/sources/new?client=c1')
+  const message = 'Only Staff and Admins can open intake pages.'
+  expect(await screen.findByText(message)).toBeVisible()
+  expect(screen.queryByRole('heading', { name: 'Add sources' })).not.toBeInTheDocument()
+
+  navigate('#/sources/draft?client=c1&job=j1')
+  expect(screen.getByText(message)).toBeVisible()
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith('/api/v1/clients'))).toBe(false)
+})
+
+test.each(['staff', 'admin'])('Add sources opens under Brain for %s with the client from the link', async (role) => {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input)
 
       if (url === '/api/v1/me') {
-        return jsonResponse(mockUser)
+        return jsonResponse({ ...mockUser, role })
       }
 
+      if (url !== '/api/v1/clients') return jsonResponse([])
       return jsonResponse([
         {
           id: 'c1',
@@ -185,14 +250,17 @@ test('Add sources opens under the Brain tab with the client from the link', asyn
   })
 })
 
-test('a draft progress link (or a refresh) shows that job under the Brain tab', async () => {
-  const fetchMock = vi.fn().mockImplementation((url: string) =>
-    jsonResponse(
-      url === '/api/v1/clients'
-        ? [{ id: 'c1', name: 'Plateau Basements', created_at: '' }]
-        : { id: 'j1', client_id: 'c1', status: 'running', attempts: 1, created_at: '' },
-    ),
-  )
+test.each(['staff', 'admin'])('a draft progress link shows the job under Brain for %s', async (role) => {
+  const fetchMock = vi.fn((url: string) => {
+    if (url === '/api/v1/me') return jsonResponse({ ...mockUser, role })
+    if (url === '/api/v1/clients') {
+      return jsonResponse([{ id: 'c1', name: 'Plateau Basements', created_at: '' }])
+    }
+    if (url === '/api/v1/clients/c1/onboarding-jobs/j1') {
+      return jsonResponse({ id: 'j1', client_id: 'c1', status: 'running', attempts: 1, created_at: '' })
+    }
+    return jsonResponse([])
+  })
   vi.stubGlobal('fetch', fetchMock)
   openAt('#/sources/draft?client=c1&job=j1')
 
@@ -242,7 +310,7 @@ test('an unknown address shows an empty Page not found', async () => {
 function mockReviewReplies(...replies: Promise<Response>[]) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/v1/me') {
-      return jsonResponse(mockUser)
+      return jsonResponse({ ...mockUser, role: 'reviewer' })
     }
 
     if (url === '/api/v1/reviews') {

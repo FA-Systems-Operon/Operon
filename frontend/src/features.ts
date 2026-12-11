@@ -19,6 +19,9 @@ const PAGES: Record<Feature, string> = {
 
 export function isHiddenPage(path: string): boolean {
   return (Object.keys(PAGES) as Feature[]).some(
-    (feature) => PAGES[feature] === path && !isEnabled(feature),
+    (feature) =>
+      (path === PAGES[feature] ||
+        path.startsWith(`${PAGES[feature]}/`)) &&
+      !isEnabled(feature),
   )
 }

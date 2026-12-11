@@ -151,3 +151,84 @@ def test_real_provider_job_saves_validated_flags(  # pragma: no cover
             intake["id"],
         }
     assert versions[0]["data"] == {"email": "approved@example.test"}
+
+
+def check_mismatched_client_job(client, client_factory):
+    owner = client_factory(name="Plateau Basements")
+    fixtures = Path(__file__).parent / "fixtures/baseline"
+    call, form = upload_pair(
+        client,
+        owner,
+        (fixtures / "transcript_2.txt").read_text(),
+        (fixtures / "intake_1.txt").read_text(),
+    )
+    response = start(client, owner, call, form)
+    assert response.status_code == 201, response.text
+    job = get_job(client, owner, response.json())
+    assert job["status"] == "succeeded", job
+    versions = client.get(
+        f"/api/v1/client-profiles/{job['result_profile_id']}/versions"
+    ).json()
+    draft = next(
+        version["data"]
+        for version in versions
+        if version["id"] == job["result_version_id"]
+    )
+    assert draft["name"] is None and draft["needs"] == draft["goals"] == []
+    conflict = next(item for item in draft["conflicts"] if item["field"] == "name")
+    assert "Plateau Basements" in conflict["explanation"]
+    assert {
+        side["document_id"]: side["value"] for side in conflict["alternatives"]
+    } == {
+        call["id"]: "Jordan Patel",
+        form["id"]: "Maya Chen",
+    }
+
+
+def test_mismatched_client_job_discards_model_selected_name_and_mixed_goals(
+    client, client_factory, monkeypatch
+):
+    def reply(ids):
+        return {
+            "name": "Plateau Basements",
+            "needs": ["Respond faster"],
+            "goals": ["More bookings"],
+            "source_references": [],
+            "conflicts": [
+                {
+                    "field": "name",
+                    "explanation": "The documents identify different contacts.",
+                    "alternatives": [
+                        {
+                            "value": "Jordan Patel",
+                            "document_id": ids["transcript"],
+                            "quote": "Jordan Patel",
+                        },
+                        {
+                            "value": "Maya Chen",
+                            "document_id": ids["intake"],
+                            "quote": "Contact name: Maya Chen",
+                        },
+                    ],
+                }
+            ],
+        }
+
+    provider = SourceAwareProvider(reply)
+    monkeypatch.setattr("src.onboarding_jobs.get_provider", lambda: provider)
+    check_mismatched_client_job(client, client_factory)
+    assert len(provider.prompts) == 1
+    assert "Plateau Basements" not in provider.prompts[0]
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_OLLAMA_TESTS") != "1", reason="requires local Ollama"
+)
+@pytest.mark.parametrize("model", ["qwen2.5:7b", "qwen2.5:14b"])
+def test_live_mismatched_clients_save_separate_name_evidence(  # pragma: no cover
+    client, client_factory, model, monkeypatch
+):
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", model)
+    check_mismatched_client_job(client, client_factory)

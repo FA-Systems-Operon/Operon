@@ -13,6 +13,7 @@ from src.ai import (
     get_provider,
 )
 from src.ai.ollama import OllamaProvider
+from src.auth import AdminUser
 from src.config import settings
 from src.db import Base, engine
 from src.logging_config import configure_logging
@@ -40,9 +41,11 @@ async def lifespan(app: FastAPI):
     """Runs once at startup: create any tables that don't exist yet.
 
     create_all never alters existing tables, so schema changes need a DB reset
-    until Alembic is added back (see backend/README.md).
+    until Alembic is added back (see backend/README.md). Production skips this
+    (AUTO_CREATE_TABLES=false) because the app's role can't create tables.
     """
-    Base.metadata.create_all(bind=engine)
+    if settings.AUTO_CREATE_TABLES:
+        Base.metadata.create_all(bind=engine)
     # Picks up pending onboarding jobs, including ones a crash left behind (#37).
     stop_worker = start_worker() if settings.BACKGROUND_WORKER_ENABLED else None
     yield
@@ -117,13 +120,13 @@ def check_ollama():
 
 
 @app.get("/api/v1/status")
-def status():
+def status(admin: AdminUser):
     """Shows whether the database and Ollama can be reached from this container."""
     return {"api": "ok", "db": check_db(), "ollama": check_ollama()}
 
 
 @app.get("/api/v1/ollama/test")
-def ollama_test(prompt: str = "Say hello."):
+def ollama_test(admin: AdminUser, prompt: str = "Say hello."):
     """Sends one prompt to the model to prove Ollama is usable."""
     try:
         reply = get_provider().generate(prompt)

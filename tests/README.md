@@ -377,3 +377,52 @@ cascade cleanup and rerunnable migration 011. API tests use real sign-in and
 CSRF checks for admin grants, revokes and listing. They verify repeated requests,
 missing records, isolation between assignments, transaction rollback and audit
 attribution, plus migration 012 with an existing event.
+
+## Users only see their assigned clients (AT 5.3, #228)
+
+`test_client_access_acceptance.py` tells the end-to-end story. An admin creates
+Clients A and B and assigns each its own staff member and reviewer through the
+#148 endpoints. Each client's staff member then uploads both files and starts the
+onboarding job (faked model, as in AT 4.1), so every record comes from the API.
+"User A" means A's staff member and A's reviewer together: since #285, jobs are
+staff-only and reviews reviewer-only, so no single non-admin role sees all of them.
+
+| Criterion | Evidence |
+| --- | --- |
+| Given: each user is assigned to its own client only | `test_each_team_is_assigned_to_its_own_client_only` |
+| (1) The client list, documents, job, profile versions, review inbox and review draft show only Client A's records | `test_criterion_1_user_a_sees_only_client_a` |
+| (1) None of Client B's IDs, nor its name, appears in any of those responses | `test_criterion_1_no_view_of_user_a_mentions_client_b` |
+| (1) The audit log shows User A nothing: it is admin-only (#71) and returns 403 | `test_criterion_1_user_a_cannot_open_the_audit_log` |
+| (2) Each of B's records (client, documents, document text, job, profile versions, review draft) is 404 for User A, though the admin opens it | `test_criterion_2_client_b_records_opened_by_id_are_not_found` |
+| (2) B's job or draft under A's own client or profile is still 404 | `test_criterion_2_client_b_ids_under_client_a_paths_are_not_found` |
+| (2) Editing, rejecting or approving B's draft (by the review and profile routes, and under A's profile) is 404 and changes no rows | `test_criterion_2_user_a_cannot_change_client_b_draft` |
+| (3) The admin sees both clients in the client list, inbox, documents, drafts and audit log | `test_criterion_3_admin_sees_both_clients` |
+| Revoking A's access through #148 empties User A's lists and makes A's records 404; B's team is unaffected | `test_revoking_access_removes_client_a_from_user_a` |
+| (4) Evidence for the issue | output of the first command below |
+
+`test_client_scope.py` (#149) checks every client-scoped route one by one
+(unassigned 404 that looks like a missing record, assigned, admin), so this file
+does not repeat those route-by-route checks.
+
+```bash
+python -m pytest tests/test_client_access_acceptance.py -v
+python -m pytest tests/test_client_access_acceptance.py tests/test_client_scope.py -q
+```
+
+Each test was checked to fail when its check is removed, then reverted:
+without `client_filter` on `GET /clients` or on the review inbox (criterion 1),
+without the access check on the job route or on review approve (criterion 2),
+without the admin bypass in `client_filter` (criterion 3), and when revoke
+deletes nothing (revoke).
+
+**No frontend acceptance test.** The frontend tests run against a fake `fetch`,
+so a test that grants access on the admin screen and then reads the client list
+would only check the fake's replies. Which clients a user sees is decided by the
+API, which this file tests. The admin screen's calls to the #148 endpoints are
+covered in `frontend/src/pages/ClientAccessPage.test.tsx`.
+
+**Limitations:** jobs and profiles have no list endpoint, so they are opened by
+ID. Profiles are read as the reviewer: staff can only open a profile's latest
+approved version, and these drafts are not approved. The audit log is not
+client-filtered for non-admins because they cannot open it at all. There is no
+browser-level check of the nav or pages.

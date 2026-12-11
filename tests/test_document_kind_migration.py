@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Verify the document-kind upgrade keeps existing documents and can be rerun."""
 
 import uuid

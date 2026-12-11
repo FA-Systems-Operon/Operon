@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   listClients,
