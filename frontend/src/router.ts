@@ -47,3 +47,9 @@ export function reviewDraftHref(profileId: string, versionId: string): string {
   const query = new URLSearchParams({ profile: profileId, version: versionId })
   return `#/reviews/draft?${query}`
 }
+
+// Link to a specific client's Brain page.
+export function brainClientHref(clientId: string): string {
+  const query = new URLSearchParams({ client: clientId })
+  return `#/brain/client?${query}`
+}

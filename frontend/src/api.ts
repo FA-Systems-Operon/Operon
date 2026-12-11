@@ -114,6 +114,54 @@ export async function listClients(): Promise<Client[]> {
   return response.json()
 }
 
+// Retrieve a specific client by ID.
+export async function getClient(clientId: string): Promise<Client> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readDetail(response))
+  }
+
+  return response.json()
+}
+
+// Retrieve the source documents belonging to a client.
+export async function listClientDocuments(
+  clientId: string,
+): Promise<SourceDocument[]> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}/documents`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readDetail(response))
+  }
+
+  return response.json()
+}
+
+// Retrieve the version history of a client profile.
+
+
+export async function listClientProfileVersions(
+  clientId: string,
+): Promise<ProfileVersion[]> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}/profile-versions`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await readDetail(response),
+    )
+  }
+
+  return response.json()
+}
+
 // Newest first, as the API sends them.
 export async function listReviews(): Promise<ReviewInboxItem[]> {
   const response = await fetch('/api/v1/reviews')

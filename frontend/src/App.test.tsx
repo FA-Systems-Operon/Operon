@@ -107,20 +107,30 @@ test('shows every reviewer menu item with its link', async () => {
   )
 })
 
-test.each([
-  ['#/brain', 'Brain'],
-  ['#/workforce', 'Workforce'],
-])('%s is an empty page with its tab marked', async (hash, title) => {
-  openAt(hash)
+test('Brain opens the client list with its tab marked', async () => {
+  openAt('#/brain')
 
   expect(
-    await screen.findByRole('heading', { name: title }),
+    await screen.findByRole('heading', { name: 'Clients' }),
   ).toBeInTheDocument()
 
-  expect(activeTab()).toHaveTextContent(title)
+  expect(activeTab()).toHaveTextContent('Brain')
 
-  // The only text is the title kept for screen readers.
-  expect(screen.getByRole('main').textContent).toBe(title)
+  expect(
+    await screen.findByText('No clients available.'),
+  ).toBeInTheDocument()
+})
+
+test('Workforce is an empty page with its tab marked', async () => {
+  openAt('#/workforce')
+
+  expect(
+    await screen.findByRole('heading', { name: 'Workforce' }),
+  ).toBeInTheDocument()
+
+  expect(activeTab()).toHaveTextContent('Workforce')
+
+  expect(screen.getByRole('main').textContent).toBe('Workforce')
 })
 
 test('Reviews opens the review inbox and marks the Reviews link', async () => {

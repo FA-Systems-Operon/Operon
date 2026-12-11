@@ -15,6 +15,10 @@ import LoginPage from './pages/LoginPage'
 import AcceptInvitePage from './pages/AcceptInvitePage'
 import InviteUserPage from './pages/InviteUserPage'
 import AuditLogPage from './pages/AuditLogPage'
+import BrainPage from './pages/BrainPage'
+import ClientPage from './pages/ClientPage'
+
+
 import ClientAccessPage from './pages/ClientAccessPage'
 
 import {
@@ -87,8 +91,21 @@ function pageFor(
     case '/brain':
       return {
         tab: 'brain',
-        content: <PlaceholderPage title="Brain" />,
+        content: <BrainPage />,
       }
+    case '/brain/client': {
+      const clientId = query.get('client')
+
+       return {
+        tab: 'brain',
+       content: (
+      <ClientPage
+        key={clientId ?? ''}
+        clientId={clientId}
+      />
+    ),
+  }
+}
 
     case '/workforce':
       return {
