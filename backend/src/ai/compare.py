@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """US 2.2 comparison: baseline vs. Brain-assisted prompt on the same transcripts.
 
 Runs both prompts on every transcript with the same provider and settings, saves

@@ -1,3 +1,5 @@
+// AI contribution: Below 50% AI-generated
+
 import { useEffect, useState } from 'react'
 import {
   ApiError,
