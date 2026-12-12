@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Task 2.2.1 (#28): the Brain-assisted prompt adds FA Systems context to the
 baseline prompt and changes nothing else except the rule that forbade it.
 """

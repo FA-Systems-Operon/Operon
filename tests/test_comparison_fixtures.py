@@ -1,4 +1,7 @@
-"""US 2.2 (#30): the comparison sample, reference answers and scoring sheet agree.
+# AI contribution: 50% or more AI-generated
+"""
+# AI contribution: 50% or more AI-generated
+US 2.2 (#30): the comparison sample, reference answers and scoring sheet agree.
 
 See docs/evaluation/us-2.2-rubric.md for how these files are used.
 """
