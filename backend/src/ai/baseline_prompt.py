@@ -1,3 +1,4 @@
+# AI contribution: Below 50% AI-generated
 """Baseline prompt for extracting a client profile from a raw transcript."""
 
 BASELINE_CLIENT_PROFILE_PROMPT = """\
