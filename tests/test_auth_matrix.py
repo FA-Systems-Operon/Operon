@@ -19,6 +19,7 @@ import uuid
 from collections import defaultdict
 
 import pytest
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -37,7 +38,6 @@ RECORD_GATE = frozenset({"admin", "reviewer", "staff"})  # RecordUser
 
 ROLES = ["viewer", "staff", "reviewer", "admin"]
 
-OPEN = {("GET", "/health"), ("GET", "/api/v1/status")}  # no auth on these endpoints
 # (method, route template exactly as FastAPI declares it, roles allowed)
 MATRIX = [
     # --- auth router -----------------------------------------------------------------
@@ -115,7 +115,8 @@ MATRIX = [
     ),
     # --- audit log -------------------------------------------------------------------
     ("GET", "/api/v1/audit-events", ADMIN),
-    # --- old test endpoint -----------------------------------------------------------
+    # --- status and model diagnostics --------------------------------------------------
+    ("GET", "/api/v1/status", ADMIN),
     ("GET", "/api/v1/ollama/test", ADMIN),
 ]
 
@@ -127,6 +128,7 @@ SIGNED_IN_ONLY = [
 
 # Must work without a session.
 PUBLIC = [
+    ("GET", "/health"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/accept-invite"),
 ]
@@ -177,6 +179,7 @@ def no_real_model_calls(monkeypatch):
         raise ProviderConfigError("stubbed in tests")
 
     monkeypatch.setattr("src.main.get_provider", fail_fast)
+    monkeypatch.setattr("src.main.check_ollama", lambda: {"status": "stubbed"})
 
 
 # --- the matrix -------------------------------------------------------------------------
@@ -197,17 +200,9 @@ def test_role_matrix(item, role, client_as):
         )
 
 
-@pytest.mark.parametrize("item", MATRIX, ids=_id)
-def test_anonymous_gets_401_on_role_routes(item, anon_client):
-    method, template, _ = item
-    response = anon_client.request(method, fill(template), json={})
-    assert response.status_code == 401
-
-
 @pytest.mark.parametrize("item", SIGNED_IN_ONLY, ids=_id)
-def test_signed_in_only_routes(item, anon_client, client_as):
+def test_signed_in_only_routes(item, client_as):
     method, template = item
-    assert anon_client.request(method, template, json={}).status_code == 401
     for role in ROLES:  # Viewer included
         response = client_as(role).request(method, template, json={})
         assert response.status_code not in (401, 403), f"{role}: {response.status_code}"
@@ -224,22 +219,31 @@ def test_public_routes_need_no_session(item, anon_client):
 # --- deny by default --------------------------------------------------------------------
 
 
-HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
-
-
 def _declared_routes() -> set[tuple[str, str]]:
-    """Every documented route, read from the public OpenAPI schema."""
+    """Find application HTTP routes, even if they are hidden from OpenAPI."""
     return {
-        (method.upper(), path)
-        for path, operations in app.openapi()["paths"].items()
-        for method in operations
-        if method in HTTP_METHODS
+        (method, route.path_format)
+        for route in iter_route_contexts(app.routes)
+        # The framework's generated documentation uses Starlette Route objects.
+        if isinstance(route.original_route, APIRoute) and route.path_format is not None
+        for method in route.methods or ()
     }
+
+
+def test_every_private_route_requires_session():
+    """A newly registered private route must reject anonymous requests."""
+    client = TestClient(app, raise_server_exceptions=False, follow_redirects=False)
+    failures = []
+    for method, template in sorted(_declared_routes() - set(PUBLIC)):
+        response = client.request(method, fill(template), json={})
+        if response.status_code != 401:
+            failures.append(f"{method} {template} returned {response.status_code}")
+    assert not failures, "Expected 401 without a session:\n" + "\n".join(failures)
 
 
 def test_every_route_is_listed_in_this_file():
     """Adding an endpoint without adding it to the matrix fails here."""
-    covered = {(m, p) for m, p, _ in MATRIX} | set(SIGNED_IN_ONLY) | set(PUBLIC) | OPEN
+    covered = {(m, p) for m, p, _ in MATRIX} | set(SIGNED_IN_ONLY) | set(PUBLIC)
     declared = _declared_routes()
     assert declared - covered == set(), (
         f"routes missing from the matrix: {sorted(declared - covered)}"
