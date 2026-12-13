@@ -19,6 +19,7 @@ import uuid
 from collections import defaultdict
 
 import pytest
+from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -219,32 +220,54 @@ def test_public_routes_need_no_session(item, anon_client):
 # --- deny by default --------------------------------------------------------------------
 
 
-def _declared_routes() -> set[tuple[str, str]]:
+def _declared_routes(application: FastAPI) -> set[tuple[str, str]]:
     """Find application HTTP routes, even if they are hidden from OpenAPI."""
     return {
         (method, route.path_format)
-        for route in iter_route_contexts(app.routes)
+        for route in iter_route_contexts(application.routes)
         # The framework's generated documentation uses Starlette Route objects.
         if isinstance(route.original_route, APIRoute) and route.path_format is not None
         for method in route.methods or ()
     }
 
 
-def test_every_private_route_requires_session():
-    """A newly registered private route must reject anonymous requests."""
-    client = TestClient(app, raise_server_exceptions=False, follow_redirects=False)
+def _assert_private_routes_require_session(application: FastAPI) -> None:
+    client = TestClient(
+        application, raise_server_exceptions=False, follow_redirects=False
+    )
     failures = []
-    for method, template in sorted(_declared_routes() - set(PUBLIC)):
+    for method, template in sorted(_declared_routes(application) - set(PUBLIC)):
         response = client.request(method, fill(template), json={})
         if response.status_code != 401:
             failures.append(f"{method} {template} returned {response.status_code}")
     assert not failures, "Expected 401 without a session:\n" + "\n".join(failures)
 
 
+def test_every_private_route_requires_session():
+    """A newly registered private route must reject anonymous requests."""
+    _assert_private_routes_require_session(app)
+
+
+def test_session_check_catches_hidden_unprotected_route():
+    example_app = FastAPI()
+    router = APIRouter()
+    nested = APIRouter()
+
+    @nested.get("/example", include_in_schema=False)
+    def example():
+        return {"ok": True}
+
+    router.include_router(nested, prefix="/nested")
+    example_app.include_router(router, prefix="/probe")
+
+    with pytest.raises(AssertionError, match="GET /probe/nested/example returned 200"):
+        _assert_private_routes_require_session(example_app)
+
+
 def test_every_route_is_listed_in_this_file():
     """Adding an endpoint without adding it to the matrix fails here."""
     covered = {(m, p) for m, p, _ in MATRIX} | set(SIGNED_IN_ONLY) | set(PUBLIC)
-    declared = _declared_routes()
+    declared = _declared_routes(app)
     assert declared - covered == set(), (
         f"routes missing from the matrix: {sorted(declared - covered)}"
     )
