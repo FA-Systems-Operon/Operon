@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../App'
 import type { ProfileVersion } from '../api'
+import type { Role } from '../auth'
 
 const USER = {
   id: 'u1',
@@ -95,14 +96,14 @@ function json(status: number, body: unknown) {
   })
 }
 
-function fakeApi(signedIn = true) {
+function fakeApi(signedIn = true, role: Role = 'reviewer') {
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL) => {
       const url = String(input)
 
       if (url === '/api/v1/me') {
         return signedIn
-          ? json(200, USER)
+          ? json(200, { ...USER, role })
           : json(401, {})
       }
 
@@ -253,26 +254,29 @@ test('switching clients displays only the selected client sources', async () => 
   ).not.toBeInTheDocument()
 })
 
-test('Add sources navigates with the selected client ID', async () => {
-  fakeApi()
+test.each(['staff', 'admin'] as const)(
+  'Add sources navigates with the selected client ID for %s',
+  async (role) => {
+    fakeApi(true, role)
+    openAt('#/brain/client?client=c2')
 
+    await userEvent.click(
+      await screen.findByRole('link', { name: /Add sources/i }),
+    )
+
+    expect(window.location.hash).toBe('#/sources/new?client=c2')
+    expect(
+      await screen.findByRole('heading', { name: /Add sources/i }),
+    ).toBeInTheDocument()
+  },
+)
+
+test('reviewers can see a client without an Add sources link', async () => {
+  fakeApi()
   openAt('#/brain/client?client=c2')
 
-  await userEvent.click(
-    await screen.findByRole('link', {
-      name: /Add sources/i,
-    }),
-  )
-
-  expect(window.location.hash).toBe(
-    '#/sources/new?client=c2',
-  )
-
-  expect(
-    await screen.findByRole('heading', {
-      name: /Add sources/i,
-    }),
-  ).toBeInTheDocument()
+  await screen.findByRole('heading', { name: 'Hudson Decks' })
+  expect(screen.queryByRole('link', { name: /Add sources/i })).not.toBeInTheDocument()
 })
 
 test('the Brain tab is hidden when its feature is disabled', async () => {
@@ -399,7 +403,7 @@ test('switching clients displays only their own profile versions', async () => {
 })
 
 test('a version history failure does not hide client sources', async () => {
-  const fetchMock = fakeApi()
+  const fetchMock = fakeApi(true, 'admin')
   const original = fetchMock.getMockImplementation()!
 
   fetchMock.mockImplementation(async (input) => {
