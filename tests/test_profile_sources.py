@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Source evidence persists with each draft and stays scoped to its client (#40)."""
 
 import uuid
