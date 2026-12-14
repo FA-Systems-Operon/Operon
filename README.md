@@ -380,6 +380,18 @@ Work is tracked in GitHub Issues and Pull Requests.
 
 Use synthetic or de-identified data only. Never commit real personal information, API keys, passwords or `.env` files.
 
+### Reviewing
+
+Every pull request needs at least one human review before it merges.
+
+- **Say what you checked.** "LGTM" or "code looks good" isn't a review. Name what you looked at, e.g. "ran the tests locally, checked that other clients get a 404, read the migration".
+- **Stacked PRs:** review a stacked PR before it merges into its parent branch. If you'd rather review it together with the parent, close it and review the changes in the parent PR instead. Never merge into a parent branch without a review.
+- **Later work:** if a comment points to something for later, link an issue for it (e.g. "follow-up in #123").
+- **Copilot reviews don't replace a human review.** If Copilot couldn't run (e.g. "unable to review"), it isn't a review. Request Copilot at a lower effort if it runs out of quota.
+- **Aim for at least 2 reviews per person per iteration.**
+
+The reviewer checklist is in the pull request template (`.github/pull_request_template.md`), so it shows up on every PR.
+
 ---
 
 ## Wiki
