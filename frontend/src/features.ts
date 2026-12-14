@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 // Feature flags for pages that aren't finished (#160). A page whose flag is off has
 // no menu tab, and opening its address goes to Command, so the demo never shows a
 // blank page. Turn one on by setting FEATURE_BRAIN=true or FEATURE_WORKFORCE=true

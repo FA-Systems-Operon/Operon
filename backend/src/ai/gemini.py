@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """ModelProvider implementation for Google's Gemini API (Spike #221).
 
 Added so the hosting spike can run our regression cases on a managed model

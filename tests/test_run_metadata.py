@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Task #161: each onboarding run saves its model, prompt version, tokens and time.
 
 The model is faked, so CI needs no Ollama. The Ollama tests use a mocked HTTP
