@@ -12,7 +12,7 @@ from src.models import (
     ExtractedText,
     SourceDocument,
 )
-from src.versioning import next_client_profile_version
+from src.versioning import next_version
 
 
 def save_source_profile(
@@ -96,7 +96,7 @@ def save_source_profile(
     draft = parse_source_profile(draft.model_dump_json(), sources)
     version = ClientProfileVersion(
         client_profile_id=profile_id,
-        version_number=next_client_profile_version(db, profile_id),
+        version_number=next_version(db, ClientProfileVersion, profile_id),
         data=draft.model_dump(),
     )
     db.add(version)
