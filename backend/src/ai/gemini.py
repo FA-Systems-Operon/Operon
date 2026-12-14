@@ -20,6 +20,8 @@ from src.ai.provider import (
     ProviderResponseError,
     ProviderTimeout,
     ProviderUnavailable,
+    UsageLimitExceeded,
+    output_cut_off,
 )
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -41,12 +43,15 @@ class GeminiProvider:
         timeout: float = 120,
         base_url: str = DEFAULT_BASE_URL,
         client: httpx.Client | None = None,
+        max_output_tokens: int | None = None,
     ):
         self._api_key = api_key
         self.model = model
         self.timeout = timeout
         self.base_url = base_url.rstrip("/")
         self.client = client or _default_client
+        # Most tokens one reply may produce, thinking included (#222).
+        self.max_output_tokens = max_output_tokens
 
     def generate(
         self,
@@ -57,6 +62,8 @@ class GeminiProvider:
         output_schema: dict | None = None,
     ) -> ModelResponse:
         config: dict = {"temperature": 0, "seed": 42}
+        if self.max_output_tokens:
+            config["maxOutputTokens"] = self.max_output_tokens
         if output_schema is not None:
             config["responseFormat"] = {
                 "text": {
@@ -77,6 +84,8 @@ class GeminiProvider:
         body = self._post(f"/models/{self.model}:generateContent", payload)
         duration_ms = round((time.perf_counter() - start) * 1000)
 
+        if self.max_output_tokens and _finish_reason(body) == "MAX_TOKENS":
+            raise UsageLimitExceeded(output_cut_off(self.max_output_tokens))
         text = _reply_text(body)
         usage = body.get("usageMetadata") if isinstance(body, dict) else None
         usage = usage if isinstance(usage, dict) else {}
@@ -158,6 +167,13 @@ def gemini_schema(schema: dict) -> dict:
         }
 
     return resolve(copy.deepcopy(schema), ())
+
+
+def _finish_reason(body) -> str | None:
+    try:
+        return body["candidates"][0].get("finishReason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
 
 
 def _reply_text(body) -> str:

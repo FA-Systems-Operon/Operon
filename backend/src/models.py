@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -220,6 +221,42 @@ class OnboardingJob(Base):
         """The profile the draft belongs to; a link to the draft needs both IDs."""
         version = self.result_version
         return version.client_profile_id if version else None
+
+
+class OnboardingJobRun(Base):
+    """One attempt of an onboarding job that called the model (#222).
+
+    The job row only keeps its latest attempt (#161), so retries and "Try
+    again" would vanish from a monthly total. One row per attempt keeps every
+    token that was spent, and the monthly limits add these rows up.
+    Rows are only added, never changed.
+    """
+
+    __tablename__ = "onboarding_job_runs"
+    __table_args__ = (Index("ix_onboarding_job_runs_finished_at", "finished_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_jobs.id"), index=True
+    )
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    # succeeded, failed, or retrying (a temporary failure that will run again).
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    finished_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    model_provider: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    model_calls: Mapped[int] = mapped_column(Integer, nullable=False)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    model_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Estimated from the AI_PRICE_* settings when the run finished; null if
+    # the token counts are unknown.
+    cost_usd: Mapped[float | None] = mapped_column(
+        Numeric(12, 6, asdecimal=False), nullable=True
+    )
 
 
 class ClientProfile(Base):

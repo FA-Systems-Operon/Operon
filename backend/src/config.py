@@ -26,6 +26,18 @@ class Settings:
         self.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
         self.GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
         self.GEMINI_TIMEOUT_SECONDS = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120"))
+        # Usage limits (#222). 0 turns a limit off. A draft uses about 2,000 to
+        # 7,000 tokens (1 or 2 model calls), so the defaults only stop runaways.
+        # Most tokens one model reply may produce.
+        self.AI_MAX_OUTPUT_TOKENS = _limit("AI_MAX_OUTPUT_TOKENS", "8000")
+        # Most tokens (prompt + reply, every call) one run may use.
+        self.AI_RUN_MAX_TOKENS = _limit("AI_RUN_MAX_TOKENS", "20000")
+        # Monthly limits, counted from the run records since the 1st (UTC).
+        self.AI_MONTHLY_MAX_TOKENS = _limit("AI_MONTHLY_MAX_TOKENS", "0")
+        self.AI_MONTHLY_BUDGET_USD = _amount("AI_MONTHLY_BUDGET_USD", "0")
+        # Price of the configured model, for the dollar budget (0 for local models).
+        self.AI_PRICE_INPUT_PER_MTOK_USD = _amount("AI_PRICE_INPUT_PER_MTOK_USD", "0")
+        self.AI_PRICE_OUTPUT_PER_MTOK_USD = _amount("AI_PRICE_OUTPUT_PER_MTOK_USD", "0")
         # Folder where uploaded documents are saved. Relative paths are resolved
         # from the working directory (/code in Docker, so the default is /code/storage).
         self.STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")
@@ -46,6 +58,22 @@ class Settings:
         self.JOB_RETRY_ATTEMPTS = int(os.getenv("JOB_RETRY_ATTEMPTS", "3"))
         # Wait before retry N is N times this (30s, 60s, 90s, ...).
         self.JOB_RETRY_DELAY_SECONDS = float(os.getenv("JOB_RETRY_DELAY_SECONDS", "30"))
+
+
+def _limit(name: str, default: str) -> int:
+    """A whole, non-negative limit from the environment; 0 means no limit."""
+    value = int(os.getenv(name, default))
+    if value < 0:
+        raise ValueError(f"{name} must be 0 (no limit) or more, not {value}")
+    return value
+
+
+def _amount(name: str, default: str) -> float:
+    """A non-negative dollar amount from the environment."""
+    value = float(os.getenv(name, default))
+    if value < 0:
+        raise ValueError(f"{name} must be 0 or more, not {value}")
+    return value
 
 
 settings = Settings()

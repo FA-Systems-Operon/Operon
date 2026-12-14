@@ -46,6 +46,22 @@ class ProviderConfigError(ProviderError):
     """The settings don't describe a usable provider (unknown name, no model)."""
 
 
+class UsageLimitExceeded(ProviderError):
+    """A token or budget limit stopped the run (#222).
+
+    Never retried: trying again would hit the same limit. The message is meant
+    for staff, so it says which limit and how to get past it.
+    """
+
+
+def output_cut_off(limit: int) -> str:
+    """Staff-facing reason for a reply stopped by AI_MAX_OUTPUT_TOKENS."""
+    return (
+        f"The AI reply reached the {limit:,}-token limit per reply and was cut off. "
+        "An admin can raise AI_MAX_OUTPUT_TOKENS."
+    )
+
+
 class ModelProvider(Protocol):
     """Anything that can turn a prompt into a ModelResponse."""
 
@@ -82,6 +98,7 @@ def get_provider() -> ModelProvider:
             base_url=settings.OLLAMA_BASE_URL,
             model=settings.OLLAMA_MODEL,
             timeout=settings.OLLAMA_TIMEOUT_SECONDS,
+            max_output_tokens=settings.AI_MAX_OUTPUT_TOKENS,
         )
     )
 
@@ -98,4 +115,5 @@ def _gemini_provider() -> ModelProvider:
         api_key=settings.GEMINI_API_KEY,
         model=settings.GEMINI_MODEL,
         timeout=settings.GEMINI_TIMEOUT_SECONDS,
+        max_output_tokens=settings.AI_MAX_OUTPUT_TOKENS,
     )

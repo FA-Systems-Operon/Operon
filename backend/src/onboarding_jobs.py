@@ -29,14 +29,16 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
+from src.ai.limits import TokenLimitedProvider
 from src.ai.provider import (
     ModelProvider,
     ModelResponse,
     ProviderConfigError,
     ProviderError,
+    UsageLimitExceeded,
     get_provider,
 )
 from src.ai.source_prompt import SourceInput, generate_source_profile, prompt_version
@@ -51,6 +53,7 @@ from src.models import (
     ExtractedText,
     JobStatus,
     OnboardingJob,
+    OnboardingJobRun,
     SourceDocument,
 )
 from src.profile_sources import save_source_profile
@@ -206,14 +209,19 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
     """Run a claimed job and record the outcome of this attempt."""
     job_id, attempt = job.id, job.attempts
     started = time.perf_counter()
-    model = None
+    recorder = None
     log.info("Onboarding job %s attempt %s started", job_id, attempt)
     try:
         for document_id in _document_ids(job):
             # Reuses text that was already extracted.
             extract_document(job.client_id, document_id, db, storage)
         sources = _job_sources(db, job)
-        model = RecordingProvider(get_provider())
+        # Refuse before any model call once this month's limits are used up (#222).
+        check_monthly_limits(db)
+        recorder = RecordingProvider(get_provider())
+        # The run's token cap sits outside the recorder, so a reply that goes
+        # over the cap is still recorded as spent before the run stops.
+        model = TokenLimitedProvider(recorder, settings.AI_RUN_MAX_TOKENS)
         # The model call happens outside any transaction, so no row locks
         # are held while a local model takes its time.
         client_name = db.scalar(select(Client.name).where(Client.id == job.client_id))
@@ -230,11 +238,15 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
             result_version_id=version.id,
             error=None,
             finished_at=_now(),
-            **run_fields(model),
+            **run_fields(recorder),
         ):
             db.rollback()
             log.warning("Onboarding job %s lost its claim; draft discarded", job_id)
+            # The draft is gone, but its tokens were spent: they still count.
+            _save_run(db, job_id, attempt, recorder, "failed")
+            db.commit()
             return
+        _add_run(db, job_id, attempt, recorder, "succeeded")
         # Jobs queued before audit attribution may have no known actor.
         if job.initiated_by is not None:
             record_audit_event(
@@ -260,7 +272,7 @@ def _execute(db: Session, job: OnboardingJob, storage: DocumentStorage) -> None:
         # The traceback's exception messages are withheld by the log formatter
         # (src.logging_config), since they can quote model output or SQL values.
         log.exception("Onboarding job %s attempt %s failed", job_id, attempt)
-        _record_failure(db, job_id, attempt, error, run_fields(model))
+        _record_failure(db, job_id, attempt, error, recorder)
 
 
 def _finish_attempt(db: Session, job_id: uuid.UUID, attempt: int, **values) -> bool:
@@ -283,12 +295,13 @@ def _record_failure(
     job_id: uuid.UUID,
     attempt: int,
     error: Exception,
-    run: dict | None = None,
+    recorder: "RecordingProvider | None" = None,
 ) -> None:
     """Schedule a retry for temporary failures with attempts left, else fail.
 
-    `run` is this attempt's run_fields(), so a failed run still shows what
-    the model was asked and how long it took.
+    `recorder` holds this attempt's model calls, so a failed run still shows
+    what the model was asked and how long it took, and its tokens still count
+    towards the monthly limits.
     """
     message = _describe(error)[:MAX_ERROR_LENGTH]
     now = _now()
@@ -301,8 +314,11 @@ def _record_failure(
         }
     else:
         values = {"status": JobStatus.FAILED, "finished_at": now, "error": message}
-    values.update(run or {})
+    values.update(run_fields(recorder))
+    outcome = "retrying" if values["status"] == JobStatus.PENDING else "failed"
     try:
+        # Spent whether or not this attempt still holds the claim.
+        _add_run(db, job_id, attempt, recorder, outcome)
         if not _finish_attempt(db, job_id, attempt, **values):
             log.warning("Onboarding job %s lost its claim before failing", job_id)
         elif values["status"] == JobStatus.PENDING:
@@ -330,7 +346,8 @@ def _record_failure(
 
 def _is_retryable(error: Exception) -> bool:
     """Temporary problems worth another try; bad input or output is not."""
-    if isinstance(error, ProviderConfigError):
+    # A usage limit would stop the next attempt too (#222).
+    if isinstance(error, (ProviderConfigError, UsageLimitExceeded)):
         return False
     if isinstance(error, ProviderError):
         return True  # unreachable, timed out, or an error reply from the model
@@ -436,6 +453,89 @@ def run_fields(model: RecordingProvider | None) -> dict:
     }
 
 
+def _add_run(
+    db: Session,
+    job_id: uuid.UUID,
+    attempt: int,
+    recorder: RecordingProvider | None,
+    outcome: str,
+) -> None:
+    """Add this attempt's run record to the session, if the model was called."""
+    fields = run_fields(recorder)
+    if not fields["model_calls"]:
+        return  # nothing was spent
+    db.add(
+        OnboardingJobRun(
+            job_id=job_id,
+            attempt=attempt,
+            outcome=outcome,
+            finished_at=_now(),
+            cost_usd=run_cost(fields["prompt_tokens"], fields["output_tokens"]),
+            **fields,
+        )
+    )
+
+
+def _save_run(db, job_id, attempt, recorder, outcome) -> None:
+    """_add_run after a rollback; logs instead of failing if the database is down."""
+    try:
+        _add_run(db, job_id, attempt, recorder, outcome)
+        db.flush()
+    except Exception:
+        db.rollback()
+        log.exception("Could not save the run record of onboarding job %s", job_id)
+
+
+def run_cost(prompt_tokens: int | None, output_tokens: int | None) -> float | None:
+    """Estimated cost in USD from the AI_PRICE_* settings; None if tokens are unknown."""
+    if prompt_tokens is None or output_tokens is None:
+        return None
+    return (
+        prompt_tokens * settings.AI_PRICE_INPUT_PER_MTOK_USD
+        + output_tokens * settings.AI_PRICE_OUTPUT_PER_MTOK_USD
+    ) / 1_000_000
+
+
+def check_monthly_limits(db: Session, now: datetime | None = None) -> None:
+    """Raise UsageLimitExceeded once this month's tokens or budget are used up.
+
+    Months are calendar months in UTC, counted from the run records (#222).
+    Runs whose provider didn't report tokens count as 0, so set the limits
+    with some room.
+    """
+    max_tokens = settings.AI_MONTHLY_MAX_TOKENS
+    budget = settings.AI_MONTHLY_BUDGET_USD
+    if not max_tokens and not budget:
+        return
+    start = (now or _now()).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    next_month = (start + timedelta(days=32)).replace(day=1)
+    tokens, cost = db.execute(
+        select(
+            func.coalesce(
+                func.sum(
+                    func.coalesce(OnboardingJobRun.prompt_tokens, 0)
+                    + func.coalesce(OnboardingJobRun.output_tokens, 0)
+                ),
+                0,
+            ),
+            func.coalesce(func.sum(OnboardingJobRun.cost_usd), 0),
+        ).where(OnboardingJobRun.finished_at >= start)
+    ).one()
+    again = f"New drafts can start again on {next_month:%B} 1"
+    if max_tokens and tokens >= max_tokens:
+        raise UsageLimitExceeded(
+            f"This month's AI token limit is used up ({int(tokens):,} of "
+            f"{max_tokens:,} tokens since {start:%B} 1). {again}, "
+            "or an admin can raise AI_MONTHLY_MAX_TOKENS."
+        )
+    if budget and float(cost) >= budget:
+        raise UsageLimitExceeded(
+            f"This month's AI budget is used up (${float(cost):,.2f} of "
+            f"${budget:,.2f} since {start:%B} 1). {again}, "
+            "or an admin can raise AI_MONTHLY_BUDGET_USD."
+        )
+
+
 def _total(counts) -> int | None:
     counts = list(counts)
     return None if any(count is None for count in counts) else sum(counts)
@@ -445,6 +545,8 @@ def _describe(error: Exception) -> str:
     """A short reason safe to show in the app (no model output or file paths)."""
     if isinstance(error, ProviderConfigError):
         return f"AI provider is not configured: {error}"
+    if isinstance(error, UsageLimitExceeded):
+        return str(error)  # written for staff: which limit, and how to get past it
     if isinstance(error, ProviderError):
         return f"AI provider failed: {type(error).__name__}"
     if isinstance(error, ValidationError):
