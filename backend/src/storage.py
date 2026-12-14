@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Where uploaded document files are kept.
 
 Endpoints only use the DocumentStorage interface, so the local-disk version
