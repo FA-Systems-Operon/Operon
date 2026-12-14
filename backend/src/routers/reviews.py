@@ -1,6 +1,8 @@
 """The review inbox (#54) and the draft detail it opens (#57)."""
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -39,32 +41,14 @@ router = APIRouter(prefix="/api/v1/reviews", tags=["reviews"])
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-@router.post(
-    "/profiles/{profile_id}/versions/{version_id}/edits",
-    response_model=ClientProfileVersionOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def save_draft_edits(
-    profile_id: uuid.UUID,
-    version_id: uuid.UUID,
-    body: ReviewEditsIn,
-    db: DbSession,
-    response: Response,
-    reviewer: ReviewerUser,
-) -> ClientProfileVersion:
-    """Validate corrections and append a draft, only if the base is still current."""
-    ensure_profile_access(db, reviewer, profile_id)
+@contextmanager
+def _commit_or_http_error(db: Session) -> Iterator[None]:
+    """Commit the action and its audit event together, or roll both back.
+
+    Known failures become HTTP errors; anything else is re-raised after rollback.
+    """
     try:
-        version = save_review_edits(db, profile_id, version_id, body)
-        if version.id != version_id:
-            record_audit_event(
-                db,
-                actor_id=reviewer.id,
-                action=AuditAction.EDIT,
-                object_type="client_profile",
-                object_id=profile_id,
-                version_id=version.id,
-            )
+        yield
         db.commit()
     except LookupError as error:
         db.rollback()
@@ -80,6 +64,34 @@ def save_draft_edits(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post(
+    "/profiles/{profile_id}/versions/{version_id}/edits",
+    response_model=ClientProfileVersionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def save_draft_edits(
+    profile_id: uuid.UUID,
+    version_id: uuid.UUID,
+    body: ReviewEditsIn,
+    db: DbSession,
+    response: Response,
+    reviewer: ReviewerUser,
+) -> ClientProfileVersion:
+    """Validate corrections and append a draft, only if the base is still current."""
+    ensure_profile_access(db, reviewer, profile_id)
+    with _commit_or_http_error(db):
+        version = save_review_edits(db, profile_id, version_id, body)
+        if version.id != version_id:
+            record_audit_event(
+                db,
+                actor_id=reviewer.id,
+                action=AuditAction.EDIT,
+                object_type="client_profile",
+                object_id=profile_id,
+                version_id=version.id,
+            )
     db.refresh(version)
     if version.id == version_id:
         response.status_code = status.HTTP_200_OK
@@ -99,7 +111,7 @@ def reject_draft(
 ) -> ClientProfileVersion:
     """Reject the open draft with a short reason; no approved version is created."""
     ensure_profile_access(db, reviewer, profile_id)
-    try:
+    with _commit_or_http_error(db):
         version = reject_review_draft(db, profile_id, version_id, body, reviewer.id)
         record_audit_event(
             db,
@@ -109,16 +121,6 @@ def reject_draft(
             object_id=profile_id,
             version_id=version.id,
         )
-        db.commit()
-    except LookupError as error:
-        db.rollback()
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except StaleReviewError as error:
-        db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except Exception:
-        db.rollback()
-        raise
     db.refresh(version)
     return version
 
@@ -136,7 +138,7 @@ def approve_draft(
 ) -> ProfileApprovalOut:
     """Save the open (possibly edited) draft as a new approved profile version."""
     ensure_profile_access(db, reviewer, profile_id)
-    try:
+    with _commit_or_http_error(db):
         version, stale = approve_review_draft(db, profile_id, version_id, reviewer.id)
         record_audit_event(
             db,
@@ -146,21 +148,6 @@ def approve_draft(
             object_id=profile_id,
             version_id=version.id,
         )
-        db.commit()
-    except LookupError as error:
-        db.rollback()
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except StaleReviewError as error:
-        db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except ValueError as error:
-        db.rollback()
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
-        ) from error
-    except Exception:
-        db.rollback()
-        raise
     db.refresh(version)
     return ProfileApprovalOut(
         version=ClientProfileVersionOut.model_validate(version),
