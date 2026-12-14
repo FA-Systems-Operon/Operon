@@ -1,3 +1,5 @@
+# AI contribution: 50% or more AI-generated
+
 """#262 Pin how the three review routes map errors, before they share a helper.
 
 Every failure must give the same status and detail, leave no new version and no

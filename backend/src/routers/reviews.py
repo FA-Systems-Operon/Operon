@@ -1,3 +1,5 @@
+# AI contribution: 50% or more AI-generated
+
 """The review inbox (#54) and the draft detail it opens (#57)."""
 
 import uuid
