@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Persist validated source-linked drafts as immutable profile versions (#40)."""
 
 import uuid
