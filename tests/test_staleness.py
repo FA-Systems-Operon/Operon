@@ -7,6 +7,7 @@ act through the real endpoints via `api`.
 import uuid
 from datetime import UTC, datetime
 
+from src.approvals import NOT_LATEST
 from src.models import ArtifactVersion, ClientProfileVersion, ReviewStatus
 from src.staleness import is_artifact_stale, mark_stale_for_client_profile
 
@@ -121,26 +122,27 @@ def test_unrelated_clients_artifacts_not_marked_stale(
     assert api.stale(client_b.id) == []
 
 
-def test_late_approval_of_older_version_does_not_roll_back(
-    client, api, demo_client, profile_factory
+def test_older_draft_cannot_be_approved_once_a_newer_version_exists(
+    api, demo_client, profile_factory
 ):
-    """Latest = highest version_number, not most recently approved."""
+    """Only the latest version can be approved (#245), so a late approval of an
+    older draft cannot roll the profile back."""
     v1 = profile_factory(approved=True)
     pid = v1.client_profile_id
     v2 = api.new_profile_version(pid)
     v3 = api.new_profile_version(pid)
 
-    api.approve_profile(pid, v3["id"])
-    art = api.artifact(demo_client.id, v3["id"]).json()
+    approved = api.approve_profile(pid, v3["id"]).json()["version"]
+    art = api.artifact(demo_client.id, approved["id"]).json()
 
     # The reviewer gets around to approving v2 afterwards.
     r = api.approve_profile(pid, v2["id"])
-    assert r.status_code == 200
-    assert r.json()["newly_stale_artifact_version_ids"] == []
+    assert r.status_code == 409
+    assert r.json()["detail"] == NOT_LATEST
     assert status_of(api, art["artifact_id"]) == "draft"
 
     latest = api.http.get(f"/api/v1/client-profiles/{pid}/latest-approved").json()
-    assert latest["id"] == v3["id"]
+    assert latest["id"] == approved["id"]
 
 
 def test_playbook_change_marks_dependent_artifacts_only(
@@ -211,13 +213,13 @@ def test_regenerating_clears_stale_queue_but_keeps_history(
     v1 = profile_factory(approved=True)
     art = api.artifact(demo_client.id, v1.id).json()
     v2 = api.new_profile_version(v1.client_profile_id)
-    api.approve_profile(v1.client_profile_id, v2["id"])
+    approved = api.approve_profile(v1.client_profile_id, v2["id"]).json()["version"]
     assert len(api.stale()) == 1
 
     # Can't rebuild from the old version...
     assert api.new_artifact_version(art["artifact_id"], v1.id).status_code == 409
     # ...but can from the current one.
-    r = api.new_artifact_version(art["artifact_id"], v2["id"])
+    r = api.new_artifact_version(art["artifact_id"], approved["id"])
     assert r.status_code == 201
     assert r.json()["version_number"] == 2
     assert r.json()["status"] == "draft"
@@ -293,9 +295,11 @@ def test_is_artifact_stale_profile(db_session, api, profile_factory):
 
     v2 = api.new_profile_version(v1.client_profile_id)
     assert is_artifact_stale(db_session, v1.id) is False
-    api.approve_profile(v1.client_profile_id, v2["id"])
+    approved = api.approve_profile(v1.client_profile_id, v2["id"]).json()["version"]
     assert is_artifact_stale(db_session, v1.id) is True
-    assert is_artifact_stale(db_session, uuid.UUID(v2["id"])) is False
+    # The draft itself is not the approved head; the copy approval saved is.
+    assert is_artifact_stale(db_session, uuid.UUID(v2["id"])) is True
+    assert is_artifact_stale(db_session, uuid.UUID(approved["id"])) is False
 
 
 def test_is_artifact_stale_playbook(db_session, api, profile_factory, playbook_factory):

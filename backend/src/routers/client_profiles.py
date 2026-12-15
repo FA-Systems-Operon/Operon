@@ -1,22 +1,21 @@
 """Endpoints for creating and versioning client profiles."""
 
 import uuid
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.ai.source_prompt import SourceLinkedProfile
+from src.approvals import approve_version
 from src.audit import AuditAction, record_audit_event
 from src.auth import RecordUser, ReviewerUser, StaffUser
 from src.client_scope import ensure_client_access, ensure_profile_access
 from src.db import get_db
-from src.models import ClientProfile, ClientProfileVersion, ReviewStatus
+from src.models import ClientProfile, ClientProfileVersion
 from src.profile_sources import save_source_profile
+from src.routers.errors import commit_or_http_error
 from src.schemas import ClientProfileVersionOut, ProfileApprovalOut
-from src.staleness import mark_stale_for_client_profile
 from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/client-profiles", tags=["client-profiles"])
@@ -159,48 +158,20 @@ def approve_client_profile_version(
     db: DbSession,
     reviewer: ReviewerUser,
 ) -> ProfileApprovalOut:
-    """Approve one version, then mark artifacts built from older versions stale.
+    """Approve the latest open version through the shared approval service.
 
-    Approval and staleness marking commit in ONE transaction, so there is never
-    a moment where a newer profile is approved but old outputs look current.
-    Needs a signed-in reviewer or admin, who is recorded as the approver; an
-    approved_by in the request body is ignored.
+    Same rules and result as the review screen's approve route: the version is
+    saved as a new approved version, artifacts built from older versions are
+    marked stale in the same transaction, and the signed-in reviewer or admin is
+    recorded as the approver. Nothing in the request body is read.
     """
     ensure_profile_access(db, reviewer, profile_id)
-    # Same lock the artifact endpoints take; serialises approve vs. create.
-    if db.get(ClientProfile, profile_id, with_for_update=True) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Client profile not found")
-    version = db.scalar(
-        select(ClientProfileVersion)
-        .where(
-            ClientProfileVersion.id == version_id,
-            ClientProfileVersion.client_profile_id == profile_id,
+    with commit_or_http_error(db):
+        approval = approve_version(
+            db, ClientProfileVersion, profile_id, version_id, reviewer
         )
-        .with_for_update()
-    )
-    if version is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile version not found")
-    if version.approved_at is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Version is already approved")
-    if version.status == ReviewStatus.REJECTED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Version was rejected")
-
-    version.status = ReviewStatus.APPROVED
-    version.approved_by = reviewer.id
-    version.approved_at = datetime.now(UTC)
-    db.flush()
-
-    stale = mark_stale_for_client_profile(db, profile_id)
-    record_audit_event(
-        db,
-        actor_id=reviewer.id,
-        action=AuditAction.APPROVE,
-        object_type="client_profile",
-        object_id=profile_id,
-        version_id=version.id,
-    )
-    db.commit()
+    db.refresh(approval.version)
     return ProfileApprovalOut(
-        version=ClientProfileVersionOut.model_validate(version),
-        newly_stale_artifact_version_ids=[a.id for a in stale],
+        version=ClientProfileVersionOut.model_validate(approval.version),
+        newly_stale_artifact_version_ids=[a.id for a in approval.newly_stale],
     )

@@ -3,8 +3,6 @@
 """The review inbox (#54) and the draft detail it opens (#57)."""
 
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -12,6 +10,7 @@ from sqlalchemy import func, literal, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
+from src.approvals import approve_version
 from src.audit import AuditAction, record_audit_event
 from src.auth import ReviewerUser
 from src.client_scope import client_filter, ensure_profile_access
@@ -23,12 +22,8 @@ from src.models import (
     ReviewStatus,
     SourceDocument,
 )
-from src.review_edits import (
-    StaleReviewError,
-    approve_review_draft,
-    reject_review_draft,
-    save_review_edits,
-)
+from src.review_edits import reject_review_draft, save_review_edits
+from src.routers.errors import commit_or_http_error
 from src.schemas import (
     ClientProfileVersionOut,
     ProfileApprovalOut,
@@ -41,31 +36,6 @@ from src.schemas import (
 router = APIRouter(prefix="/api/v1/reviews", tags=["reviews"])
 
 DbSession = Annotated[Session, Depends(get_db)]
-
-
-@contextmanager
-def _commit_or_http_error(db: Session) -> Iterator[None]:
-    """Commit the action and its audit event together, or roll both back.
-
-    Known failures become HTTP errors; anything else is re-raised after rollback.
-    """
-    try:
-        yield
-        db.commit()
-    except LookupError as error:
-        db.rollback()
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
-    except StaleReviewError as error:
-        db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    except ValueError as error:
-        db.rollback()
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
-        ) from error
-    except Exception:
-        db.rollback()
-        raise
 
 
 @router.post(
@@ -83,7 +53,7 @@ def save_draft_edits(
 ) -> ClientProfileVersion:
     """Validate corrections and append a draft, only if the base is still current."""
     ensure_profile_access(db, reviewer, profile_id)
-    with _commit_or_http_error(db):
+    with commit_or_http_error(db):
         version = save_review_edits(db, profile_id, version_id, body)
         if version.id != version_id:
             record_audit_event(
@@ -113,7 +83,7 @@ def reject_draft(
 ) -> ClientProfileVersion:
     """Reject the open draft with a short reason; no approved version is created."""
     ensure_profile_access(db, reviewer, profile_id)
-    with _commit_or_http_error(db):
+    with commit_or_http_error(db):
         version = reject_review_draft(db, profile_id, version_id, body, reviewer.id)
         record_audit_event(
             db,
@@ -140,20 +110,14 @@ def approve_draft(
 ) -> ProfileApprovalOut:
     """Save the open (possibly edited) draft as a new approved profile version."""
     ensure_profile_access(db, reviewer, profile_id)
-    with _commit_or_http_error(db):
-        version, stale = approve_review_draft(db, profile_id, version_id, reviewer.id)
-        record_audit_event(
-            db,
-            actor_id=reviewer.id,
-            action=AuditAction.APPROVE,
-            object_type="client_profile",
-            object_id=profile_id,
-            version_id=version.id,
+    with commit_or_http_error(db):
+        approval = approve_version(
+            db, ClientProfileVersion, profile_id, version_id, reviewer
         )
-    db.refresh(version)
+    db.refresh(approval.version)
     return ProfileApprovalOut(
-        version=ClientProfileVersionOut.model_validate(version),
-        newly_stale_artifact_version_ids=[a.id for a in stale],
+        version=ClientProfileVersionOut.model_validate(approval.version),
+        newly_stale_artifact_version_ids=[a.id for a in approval.newly_stale],
     )
 
 

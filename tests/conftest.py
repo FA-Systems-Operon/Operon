@@ -332,11 +332,13 @@ class OperonApi:
     """The HTTP calls the staleness tests act through. Every id argument may be a
     UUID, a str, or None, so ORM rows and JSON responses can be passed alike."""
 
-    def __init__(self, http, admin_id):
-        # Signed in as a admin: profile approval records the signed-in user.
+    def __init__(self, http, reviewer_id, admin_http, admin_id):
+        # Profiles and artifacts go through a signed-in reviewer; playbooks are
+        # admin-only (#245). Approval records whoever is signed in.
         self.http = http
+        self.reviewer = str(reviewer_id)
+        self.admin_http = admin_http
         self.admin = str(admin_id)
-        self.reviewer = self.admin
 
     @staticmethod
     def _s(value):
@@ -350,20 +352,20 @@ class OperonApi:
         return r.json()
 
     def approve_profile(self, profile_id, version_id):
+        """Approving saves the draft as a new approved version; the response
+        carries it under "version"."""
         return self.http.post(
-            f"/api/v1/client-profiles/{profile_id}/versions/{version_id}/approve",
-            json={"approved_by": self.reviewer},
+            f"/api/v1/client-profiles/{profile_id}/versions/{version_id}/approve"
         )
 
     def new_playbook_version(self, playbook_id):
-        r = self.http.put(f"/api/v1/playbooks/{playbook_id}", json={"rule": "x"})
+        r = self.admin_http.put(f"/api/v1/playbooks/{playbook_id}", json={"rule": "x"})
         assert r.status_code == 200, r.text
         return r.json()
 
     def approve_playbook(self, playbook_id, version_id):
-        return self.http.post(
-            f"/api/v1/playbooks/{playbook_id}/versions/{version_id}/approve",
-            json={"approved_by": self.reviewer},
+        return self.admin_http.post(
+            f"/api/v1/playbooks/{playbook_id}/versions/{version_id}/approve"
         )
 
     def artifact(
@@ -398,8 +400,7 @@ class OperonApi:
 
     def approve_artifact(self, artifact_id, version_id):
         return self.http.post(
-            f"/api/v1/artifacts/{artifact_id}/versions/{version_id}/approve",
-            json={"approved_by": self.reviewer},
+            f"/api/v1/artifacts/{artifact_id}/versions/{version_id}/approve"
         )
 
     def history(self, artifact_id) -> list[dict]:
@@ -418,7 +419,8 @@ class OperonApi:
 def api(sign_in, assign_all_clients):
     http, reviewer = sign_in(Role.REVIEWER)
     assign_all_clients(reviewer)
-    return OperonApi(http, reviewer.id)
+    admin_http, admin = sign_in(Role.ADMIN)
+    return OperonApi(http, reviewer.id, admin_http, admin.id)
 
 
 @pytest.fixture

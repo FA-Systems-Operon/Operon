@@ -54,8 +54,8 @@ all the existing assertions.
 **Meaning of stale:** saving an unapproved correction does not supersede the
 current approved source. Approving a higher numbered source version marks its
 dependent **artifacts** stale. The older source remains approved history; its
-content and approval timestamp do not change. Approving an older version later
-does not roll back the current approved source.
+content and approval timestamp do not change. Only the latest version can be
+approved (#245), so an older draft can never roll back the current approved source.
 
 Install the backend's locked test dependencies (see `backend/README.md`), set
 `TEST_DATABASE_URL` to a dedicated PostgreSQL database ending in `_test`, then run:
@@ -363,6 +363,22 @@ access to reviewers and viewers.
 cover saved-edit approval as a new version and rejection with a saved reason.
 Run `python -m pytest tests/test_review_reject.py tests/test_review_decisions_acceptance.py -q`
 against the isolated `*_test` PostgreSQL database; then `cd frontend && npm test && npm run build`.
+
+## One approval service (#245)
+
+Every approve route (the older profile route, the review screen, playbooks and
+artifacts) calls `approve_version()` in `backend/src/approvals.py`.
+
+| Requirement | Coverage |
+| --- | --- |
+| Approving records the signed-in user, even if the body names someone else | `test_approvals.py::test_approving_records_the_signed_in_user_even_if_the_body_names_someone_else` (all four routes) |
+| A viewer, or a request with no session, can't approve a playbook or artifact | `test_approvals.py::test_a_viewer_cannot_approve`, `test_a_request_with_no_session_cannot_approve`; playbook writes are admin-only in `test_playbooks.py` and `test_auth_matrix.py` |
+| Already approved, not the latest, rejected/stale, and stale inputs give the same answer on every route | `test_approvals.py` status-rule tests |
+
+```bash
+python -m pytest -q tests/test_approvals.py tests/test_playbooks.py \
+  tests/test_client_profiles.py tests/test_staleness.py tests/test_auth_matrix.py
+```
 
 ## Client access administration (#148)
 
