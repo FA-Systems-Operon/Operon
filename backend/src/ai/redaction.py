@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Strip emails and phone numbers from everything sent to a model (M14).
 
 Each value is swapped for a numbered token such as [EMAIL_1] or [PHONE_2]

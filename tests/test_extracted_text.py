@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """PostgreSQL checks for extracted-text persistence and document constraints."""
 
 import hashlib

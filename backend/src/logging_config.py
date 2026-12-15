@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Leveled logging for the backend, with no document text in the logs.
 
 LOG_LEVEL (DEBUG, INFO, WARNING, ERROR, CRITICAL; default INFO) sets how much
