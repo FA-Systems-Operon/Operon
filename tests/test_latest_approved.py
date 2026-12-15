@@ -7,10 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.models import ClientProfile, ClientProfileVersion, Playbook, PlaybookVersion
-from src.versioning import (
-    get_latest_approved_client_profile_version,
-    get_latest_approved_playbook_version,
-)
+from src.versioning import get_latest_approved
 
 APPROVAL_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -25,7 +22,6 @@ def record_type(request, db_session, demo_client):
             path="/api/v1/client-profiles",
             create_params={"client_id": str(demo_client.id)},
             parent_fields={"client_id": demo_client.id},
-            retrieve=get_latest_approved_client_profile_version,
             missing_detail="Client profile not found",
         )
     return SimpleNamespace(
@@ -35,7 +31,6 @@ def record_type(request, db_session, demo_client):
         path="/api/v1/playbooks",
         create_params={},
         parent_fields={},
-        retrieve=get_latest_approved_playbook_version,
         missing_detail="Playbook not found",
     )
 
@@ -84,7 +79,9 @@ def test_highest_approved_version_wins_over_approval_and_creation_time(
     version_factory(record, 4)  # A newer draft must not be returned.
     version_factory(record, 1, APPROVAL_TIME + timedelta(days=2))
 
-    assert record_type.retrieve(db_session, record.id).id == expected.id
+    assert (
+        get_latest_approved(db_session, record_type.model, record.id).id == expected.id
+    )
     response = client.get(f"{record_type.path}/{record.id}/latest-approved")
     assert response.status_code == 200
     body = response.json()
@@ -102,7 +99,7 @@ def test_no_approved_version_has_no_fallback(
     record = record_factory()
     if with_draft:
         version_factory(record, 1)
-    assert record_type.retrieve(db_session, record.id) is None
+    assert get_latest_approved(db_session, record_type.model, record.id) is None
     response = client.get(f"{record_type.path}/{record.id}/latest-approved")
     assert response.status_code == 404
     assert response.json() == {"detail": "No approved version found"}
@@ -110,7 +107,7 @@ def test_no_approved_version_has_no_fallback(
 
 def test_unknown_record_returns_404(record_type, db_session, client):
     record_id = uuid.uuid4()
-    assert record_type.retrieve(db_session, record_id) is None
+    assert get_latest_approved(db_session, record_type.model, record_id) is None
     response = client.get(f"{record_type.path}/{record_id}/latest-approved")
     assert response.status_code == 404
     assert response.json() == {"detail": record_type.missing_detail}
@@ -127,13 +124,15 @@ def test_other_records_approved_versions_are_excluded(
     record, other = record_factory(), record_factory()
     version_factory(record, 1)
     version_factory(other, 99, APPROVAL_TIME)
-    assert record_type.retrieve(db_session, record.id) is None
+    assert get_latest_approved(db_session, record_type.model, record.id) is None
     assert (
         client.get(f"{record_type.path}/{record.id}/latest-approved").status_code == 404
     )
 
     expected = version_factory(record, 2, APPROVAL_TIME)
-    assert record_type.retrieve(db_session, record.id).id == expected.id
+    assert (
+        get_latest_approved(db_session, record_type.model, record.id).id == expected.id
+    )
     response = client.get(f"{record_type.path}/{record.id}/latest-approved")
     assert response.json()["id"] == str(expected.id)
 

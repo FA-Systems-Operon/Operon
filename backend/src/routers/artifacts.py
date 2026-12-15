@@ -25,16 +25,12 @@ from src.models import (
 )
 from src.schemas import (
     ApproveIn,
-    ArtifactCreate,
-    ArtifactVersionCreate,
+    ArtifactIn,
+    ArtifactVersionIn,
     ArtifactVersionOut,
 )
 from src.staleness import _mark, is_artifact_stale
-from src.versioning import (
-    get_latest_approved_client_profile_version,
-    get_latest_approved_playbook_version,
-    next_artifact_version,
-)
+from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/artifacts", tags=["artifacts"])
 
@@ -57,7 +53,7 @@ def _lock_and_check_inputs(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile version not found")
     if pv.approved_at is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Profile version is not approved")
-    latest = get_latest_approved_client_profile_version(db, profile.id)
+    latest = get_latest_approved(db, ClientProfileVersion, profile.id)
     if latest is None or latest.id != pv.id:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -73,7 +69,7 @@ def _lock_and_check_inputs(
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Playbook version is not approved"
             )
-        latest_pb = get_latest_approved_playbook_version(db, pbv.playbook_id)
+        latest_pb = get_latest_approved(db, PlaybookVersion, pbv.playbook_id)
         if latest_pb is None or latest_pb.id != pbv.id:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -83,7 +79,7 @@ def _lock_and_check_inputs(
 
 @router.post("", response_model=ArtifactVersionOut, status_code=status.HTTP_201_CREATED)
 def create_artifact(
-    body: ArtifactCreate, db: DbSession, reviewer: ReviewerUser
+    body: ArtifactIn, db: DbSession, reviewer: ReviewerUser
 ) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
     ensure_client_access(db, reviewer, body.client_id)
@@ -115,7 +111,7 @@ def create_artifact(
 )
 def create_artifact_version(
     artifact_id: uuid.UUID,
-    body: ArtifactVersionCreate,
+    body: ArtifactVersionIn,
     db: DbSession,
     reviewer: ReviewerUser,
 ) -> ArtifactVersion:
@@ -129,7 +125,7 @@ def create_artifact_version(
     )
     version = ArtifactVersion(
         artifact_id=artifact_id,
-        version_number=next_artifact_version(db, artifact_id),
+        version_number=next_version(db, ArtifactVersion, artifact_id),
         data=body.data,
         client_profile_version_id=body.client_profile_version_id,
         playbook_version_id=body.playbook_version_id,

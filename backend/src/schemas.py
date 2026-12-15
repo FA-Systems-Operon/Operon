@@ -219,7 +219,7 @@ class PlaybookApprovalOut(BaseModel):
     newly_stale_artifact_version_ids: list[uuid.UUID]
 
 
-class ArtifactVersionCreate(BaseModel):
+class ArtifactVersionIn(BaseModel):
     """Body for a new artifact version; inputs must be the current approved ones."""
 
     client_profile_version_id: uuid.UUID
@@ -227,7 +227,7 @@ class ArtifactVersionCreate(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
-class ArtifactCreate(ArtifactVersionCreate):
+class ArtifactIn(ArtifactVersionIn):
     """Body for creating a new artifact (and its first version)."""
 
     client_id: uuid.UUID

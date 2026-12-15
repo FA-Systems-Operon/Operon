@@ -17,7 +17,7 @@ from src.models import (
 from src.profile_flags import SCALAR_FIELDS
 from src.schemas import ReviewEditsIn, ReviewRejectIn
 from src.staleness import mark_stale_for_client_profile
-from src.versioning import next_client_profile_version
+from src.versioning import next_version
 
 
 class StaleReviewError(Exception):
@@ -104,7 +104,7 @@ def save_review_edits(
         ]
     version = ClientProfileVersion(
         client_profile_id=profile_id,
-        version_number=next_client_profile_version(db, profile_id),
+        version_number=next_version(db, ClientProfileVersion, profile_id),
         status=base.status,
         data=data,
     )
@@ -150,7 +150,7 @@ def approve_review_draft(
         raise ValueError("This version has no draft data to approve")
     approved = ClientProfileVersion(
         client_profile_id=profile_id,
-        version_number=next_client_profile_version(db, profile_id),
+        version_number=next_version(db, ClientProfileVersion, profile_id),
         status=ReviewStatus.APPROVED,
         data=deepcopy(draft.data),
         approved_by=approved_by,
