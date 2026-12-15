@@ -43,4 +43,5 @@ AI-assisted files:
 - [ ] Tests cover the new behavior, including at least one failure or edge case.
 - [ ] The AI declaration uses one of the three course levels and lists the AI-assisted files.
 - [ ] Every new or changed source file has an AI header that matches this PR's declaration.
-- [ ] If this PR merges into another feature branch (a stacked PR), it still gets its own review.
+- [ ] Comments that point to later work link an issue (e.g. "follow-up in #123").
+- [ ] For a stacked PR: reviewed before it merges into its parent, or closed and reviewed in the parent instead.
