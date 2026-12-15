@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """HTTP checks for upload, extraction, persisted text, and client scoping."""
 
 import hashlib

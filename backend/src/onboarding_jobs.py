@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Run the onboarding agent on a client's transcript and intake (#36, #37).
 
 Uploading a file only saves it. Once both files are in, the client calls

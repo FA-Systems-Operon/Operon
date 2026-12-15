@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """AT 5.3 (#228): Given a staff member and a reviewer are assigned to Client A only,
 when they open the client list, documents, jobs, profiles, review inbox or audit
 log, then nothing from Client B is shown. Given they open one of Client B's records

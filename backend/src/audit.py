@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Write audit events in the transaction that performs the action."""
 
 import uuid

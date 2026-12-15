@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 import { useEffect, useState } from 'react'
 import { listReviews, type ReviewInboxItem } from '../api'
 import { reviewDraftHref } from '../router'

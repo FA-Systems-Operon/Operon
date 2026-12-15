@@ -155,7 +155,7 @@ test('Add sources links to the selected client', async () => {
     reply(200, DOCUMENTS),
   )
 
-  render(<ClientPage clientId="c1" />)
+  render(<ClientPage clientId="c1" canStartIntake />)
 
   const link = await screen.findByRole('link', {
     name: /Add sources/i,
@@ -311,12 +311,12 @@ test('displays only the newly selected client information', async () => {
   )
 
   const { rerender } = render(
-    <ClientPage clientId="c1" />,
+    <ClientPage clientId="c1" canStartIntake />,
   )
 
   await screen.findByText('Atelier Reno')
 
-  rerender(<ClientPage clientId="c2" />)
+  rerender(<ClientPage clientId="c2" canStartIntake />)
 
   expect(
     screen.queryByText('Atelier Reno'),

@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """AT 3.2 (#48): Given a generated draft profile, when a reviewer opens it, then
 every field shows a link to the part of the transcript or intake form it came from.
 

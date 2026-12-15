@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Checks using synthetic PDFs for text extraction, exclusion, and failures."""
 
 from io import BytesIO

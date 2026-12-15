@@ -96,16 +96,17 @@ function pageFor(
     case '/brain/client': {
       const clientId = query.get('client')
 
-       return {
+      return {
         tab: 'brain',
-       content: (
-      <ClientPage
-        key={clientId ?? ''}
-        clientId={clientId}
-      />
-    ),
-  }
-}
+        content: (
+          <ClientPage
+            key={clientId ?? ''}
+            clientId={clientId}
+            canStartIntake={canUseIntake}
+          />
+        ),
+      }
+    }
 
     case '/workforce':
       return {

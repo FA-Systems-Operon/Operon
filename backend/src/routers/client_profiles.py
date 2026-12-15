@@ -17,10 +17,7 @@ from src.models import ClientProfile, ClientProfileVersion, ReviewStatus
 from src.profile_sources import save_source_profile
 from src.schemas import ClientProfileVersionOut, ProfileApprovalOut
 from src.staleness import mark_stale_for_client_profile
-from src.versioning import (
-    get_latest_approved_client_profile_version,
-    next_client_profile_version,
-)
+from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/client-profiles", tags=["client-profiles"])
 
@@ -69,7 +66,7 @@ def update_client_profile(
     if profile is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client profile not found")
 
-    version_number = next_client_profile_version(db, profile_id)
+    version_number = next_version(db, ClientProfileVersion, profile_id)
     version = ClientProfileVersion(
         client_profile_id=profile_id,
         version_number=version_number,
@@ -147,7 +144,7 @@ def latest_approved_client_profile(
     ensure_profile_access(db, user, profile_id)
     if db.get(ClientProfile, profile_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client profile not found")
-    version = get_latest_approved_client_profile_version(db, profile_id)
+    version = get_latest_approved(db, ClientProfileVersion, profile_id)
     if version is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No approved version found")
     return version

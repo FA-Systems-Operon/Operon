@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Database connection: engine, session factory, model base class, and get_db."""
 
 from collections.abc import Iterator

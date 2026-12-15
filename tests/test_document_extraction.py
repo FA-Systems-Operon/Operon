@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Service checks against PostgreSQL and temporary local document storage."""
 
 import hashlib

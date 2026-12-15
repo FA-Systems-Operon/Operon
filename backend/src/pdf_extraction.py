@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Extract normalized text from unencrypted, text-based PDFs without OCR."""
 
 from io import BytesIO
