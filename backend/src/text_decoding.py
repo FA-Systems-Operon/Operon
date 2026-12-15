@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Decode text document bytes without changing whitespace or markup."""
 
 import codecs

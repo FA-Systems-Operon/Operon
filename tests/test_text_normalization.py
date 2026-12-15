@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Checks for consistent text without changing transcript content."""
 
 import pytest

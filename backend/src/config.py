@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Application configuration."""
 
 import os

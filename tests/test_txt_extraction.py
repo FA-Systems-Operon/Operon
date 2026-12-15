@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Checks for decoding TXT documents without losing transcript content."""
 
 import codecs
