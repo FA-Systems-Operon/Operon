@@ -419,7 +419,13 @@ class RecordingProvider:
         self.responses: list[ModelResponse] = []
 
     def generate(self, prompt: str, **kwargs) -> ModelResponse:
-        response = self.inner.generate(prompt, **kwargs)
+        try:
+            response = self.inner.generate(prompt, **kwargs)
+        except UsageLimitExceeded as error:
+            # A cut-off reply can't be used, but its tokens were spent (#222).
+            if error.response is not None:
+                self.responses.append(error.response)
+            raise
         self.responses.append(response)
         return response
 
@@ -530,10 +536,15 @@ def check_monthly_limits(db: Session, now: datetime | None = None) -> None:
         )
     if budget and float(cost) >= budget:
         raise UsageLimitExceeded(
-            f"This month's AI budget is used up (${float(cost):,.2f} of "
-            f"${budget:,.2f} since {start:%B} 1). {again}, "
+            f"This month's AI budget is used up ({_dollars(float(cost))} of "
+            f"{_dollars(budget)} since {start:%B} 1). {again}, "
             "or an admin can raise AI_MONTHLY_BUDGET_USD."
         )
+
+
+def _dollars(amount: float) -> str:
+    """$12.50, or $0.0027 below a dollar, where a draft costs a fraction of a cent."""
+    return f"${amount:,.2f}" if amount >= 1 else f"${amount:.4f}"
 
 
 def _total(counts) -> int | None:

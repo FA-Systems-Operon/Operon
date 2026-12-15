@@ -79,9 +79,6 @@ class OllamaProvider:
             raise ProviderResponseError(
                 f"Ollama 'response' is {type(text).__name__}, not a string"
             )
-        # Stopped by num_predict: the reply is cut off, so it can't be a valid draft.
-        if self.max_output_tokens and body.get("done_reason") == "length":
-            raise UsageLimitExceeded(output_cut_off(self.max_output_tokens))
 
         # Sizes only: prompts and replies carry document text.
         log.debug(
@@ -91,7 +88,7 @@ class OllamaProvider:
             len(prompt),
             len(text),
         )
-        return ModelResponse(
+        response = ModelResponse(
             text=text,
             provider=self.name,
             model=self.model,
@@ -99,6 +96,12 @@ class OllamaProvider:
             prompt_tokens=_token_count(body.get("prompt_eval_count")),
             output_tokens=_token_count(body.get("eval_count")),
         )
+        # Stopped by num_predict: the reply is cut off, so it can't be a valid draft.
+        if self.max_output_tokens and body.get("done_reason") == "length":
+            raise UsageLimitExceeded(
+                output_cut_off(self.max_output_tokens), response=response
+            )
+        return response
 
     def list_models(self, *, timeout: float | None = None) -> list[str]:
         """Names of the models pulled on this server (GET /api/tags)."""

@@ -51,7 +51,14 @@ class UsageLimitExceeded(ProviderError):
 
     Never retried: trying again would hit the same limit. The message is meant
     for staff, so it says which limit and how to get past it.
+
+    `response` is set when the model did answer but its reply was cut off: the
+    tokens were spent, so the run record and the monthly limits must count them.
     """
+
+    def __init__(self, message: str, *, response: ModelResponse | None = None):
+        super().__init__(message)
+        self.response = response
 
 
 def output_cut_off(limit: int) -> str:

@@ -10,7 +10,8 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import OperationalError
 from tests.test_onboarding_jobs import (
     combined_draft,
     get_job,
@@ -30,7 +31,8 @@ from src.ai.provider import (
     get_provider,
 )
 from src.config import Settings, settings
-from src.models import OnboardingJobRun
+from src.db import SessionLocal
+from src.models import OnboardingJob, OnboardingJobRun
 from src.onboarding_jobs import check_monthly_limits, run_cost, run_next_job
 
 # TokenReportingModel answers 1,000 prompt + 300 output tokens per call.
@@ -490,3 +492,110 @@ def test_gemini_with_a_cap_still_reports_a_blocked_reply_normally():
 
     with pytest.raises(ProviderResponseError, match="block reason: SAFETY"):
         provider.generate("x")
+
+
+def test_run_that_lost_its_claim_still_counts_its_tokens(
+    client, db_session, demo_client, model, limits
+):
+    """The draft is discarded, but the model was paid for."""
+    limits()
+
+    class ClaimedByAnotherRunner(TokenReportingModel):
+        def generate(self, prompt, **kwargs):
+            with SessionLocal() as other:
+                other.execute(
+                    update(OnboardingJob).values(attempts=OnboardingJob.attempts + 1)
+                )
+                other.commit()
+            return super().generate(prompt, **kwargs)
+
+    model(ClaimedByAnotherRunner(combined_draft))
+
+    *_, job = start_draft(client, demo_client)
+
+    assert version_count(db_session) == 0
+    [run] = runs(db_session, job["id"])
+    assert (run.attempt, run.outcome) == (1, "failed")
+    assert run.prompt_tokens + run.output_tokens == PER_CALL
+
+
+def test_run_record_that_cannot_be_saved_is_logged_not_raised(caplog):
+    class BrokenSession:
+        rolled_back = False
+
+        def add(self, row):
+            raise OperationalError("insert", {}, Exception("database is down"))
+
+        def rollback(self):
+            self.rolled_back = True
+
+    recorder = onboarding_jobs.RecordingProvider(None)
+    recorder.responses.append(ModelResponse("x", "fake", "m", 1, 10, 5))
+    db = BrokenSession()
+
+    onboarding_jobs._save_run(db, "job-1", 1, recorder, "failed")
+
+    assert db.rolled_back is True
+    assert "Could not save the run record of onboarding job job-1" in caplog.text
+
+
+# --- Found by the live acceptance run (#223) -------------------------------------------
+
+
+def test_cut_off_reply_still_counts_its_tokens(
+    client, db_session, demo_client, model, limits
+):
+    """The reply is useless, but the model was paid for."""
+    limits(AI_PRICE_OUTPUT_PER_MTOK_USD=2.50)
+    body = {
+        "response": '{"name": "Ma',
+        "done_reason": "length",
+        "prompt_eval_count": 969,
+        "eval_count": 50,
+    }
+    model(ollama(body, []))
+
+    *_, job = start_draft(client, demo_client)
+
+    job = get_job(client, demo_client, job)
+    assert job["status"] == "failed"
+    assert "was cut off" in job["error"]
+    assert (job["model_calls"], job["prompt_tokens"], job["output_tokens"]) == (
+        1,
+        969,
+        50,
+    )
+    assert version_count(db_session) == 0
+    [run] = runs(db_session, job["id"])
+    assert (run.outcome, run.prompt_tokens, run.output_tokens) == ("failed", 969, 50)
+    assert run.cost_usd == pytest.approx(50 * 2.50 / 1_000_000)
+
+
+def test_gemini_cut_off_while_thinking_reports_the_tokens_it_spent():
+    """Thinking can use up the whole cap, so there is no text and no answer count."""
+    body = {
+        "candidates": [{"content": {}, "finishReason": "MAX_TOKENS"}],
+        "usageMetadata": {"promptTokenCount": 900, "thoughtsTokenCount": 500},
+    }
+    provider = GeminiProvider(
+        api_key="k",
+        model="g",
+        client=httpx.Client(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body))
+        ),
+        max_output_tokens=500,
+    )
+
+    with pytest.raises(UsageLimitExceeded) as caught:
+        provider.generate("x")
+
+    spent = caught.value.response
+    assert (spent.prompt_tokens, spent.output_tokens) == (900, 500)
+
+
+@pytest.mark.parametrize(
+    ("amount", "text"),
+    [(1250.5, "$1,250.50"), (1, "$1.00"), (0.002695, "$0.0027"), (0.001, "$0.0010")],
+)
+def test_small_amounts_are_not_shown_as_zero(amount, text):
+    assert onboarding_jobs._dollars(amount) == text

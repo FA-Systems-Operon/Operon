@@ -84,16 +84,16 @@ class GeminiProvider:
         body = self._post(f"/models/{self.model}:generateContent", payload)
         duration_ms = round((time.perf_counter() - start) * 1000)
 
-        if self.max_output_tokens and _finish_reason(body) == "MAX_TOKENS":
-            raise UsageLimitExceeded(output_cut_off(self.max_output_tokens))
-        text = _reply_text(body)
+        cut_off = bool(self.max_output_tokens) and _finish_reason(body) == "MAX_TOKENS"
+        # A cut-off reply may have no text at all, if thinking used up the cap.
+        text = "" if cut_off else _reply_text(body)
         usage = body.get("usageMetadata") if isinstance(body, dict) else None
         usage = usage if isinstance(usage, dict) else {}
         output = _count(usage.get("candidatesTokenCount"))
         thoughts = _count(usage.get("thoughtsTokenCount"))
         # Thinking tokens are billed as output, so they count towards output here.
-        if output is not None and thoughts is not None:
-            output += thoughts
+        if thoughts is not None:
+            output = (output or 0) + thoughts
         log.debug(
             "Gemini %s replied in %d ms (prompt %d chars, reply %d chars)",
             self.model,
@@ -101,7 +101,7 @@ class GeminiProvider:
             len(prompt),
             len(text),
         )
-        return ModelResponse(
+        response = ModelResponse(
             text=text,
             provider=self.name,
             model=self.model,
@@ -109,6 +109,11 @@ class GeminiProvider:
             prompt_tokens=_count(usage.get("promptTokenCount")),
             output_tokens=output,
         )
+        if cut_off:
+            raise UsageLimitExceeded(
+                output_cut_off(self.max_output_tokens), response=response
+            )
+        return response
 
     def _post(self, path: str, payload: dict):
         try:

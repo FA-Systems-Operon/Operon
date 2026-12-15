@@ -1,6 +1,6 @@
 -- One row per onboarding job attempt that called the model (#222).
 -- The monthly token and cost limits add these rows up. Safe to rerun.
--- Apply after 013. Fresh databases use SQLAlchemy create_all.
+-- Apply after 014. Fresh databases use SQLAlchemy create_all.
 BEGIN;
 CREATE TABLE IF NOT EXISTS onboarding_job_runs (
     id UUID PRIMARY KEY,

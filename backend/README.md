@@ -592,16 +592,16 @@ Months are calendar months in UTC.
 - A reply without token counts can't be counted (it is logged). Ollama and
   Gemini both report counts.
 - The monthly check runs before each draft, so one draft can go past the
-  monthly limit by at most `AI_RUN_MAX_TOKENS`.
+  monthly limit by up to about `AI_RUN_MAX_TOKENS` plus its last reply.
 - An attempt that crashes mid-call (server restart) leaves no run record.
 
-For an existing database, apply `backend/migrations/014_add_onboarding_job_runs.sql`
-after 013. It also copies the latest attempt of each existing job into the new
+For an existing database, apply `backend/migrations/015_add_onboarding_job_runs.sql`
+after 014. It also copies the latest attempt of each existing job into the new
 table, so this month's earlier drafts count.
 
 ```bash
 docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  < backend/migrations/014_add_onboarding_job_runs.sql
+  < backend/migrations/015_add_onboarding_job_runs.sql
 ```
 
 
