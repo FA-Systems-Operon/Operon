@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Tasks #36/#37: failure paths of the onboarding job that the upload flow rarely hits.
 
 Every failure must end with a short, user-safe error on the job, and recording

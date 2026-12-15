@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """compose.prod.yaml keeps the backend off the superuser."""
 
 from pathlib import Path

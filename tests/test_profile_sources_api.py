@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Save/retrieve source-linked drafts via the profile API (#40)."""
 
 import uuid

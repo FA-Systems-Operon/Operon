@@ -1,9 +1,11 @@
 // AI contribution: 50% or more
-import { useState, type ChangeEvent, type DragEvent } from 'react'
+import { useId, useState, type ChangeEvent, type DragEvent } from 'react'
 import { ACCEPT, formatSize } from '../sourceFiles'
 
 type FileSlotProps = {
   title: string
+  // Optional line under the title saying what belongs in this box.
+  help?: string
   file: File | null
   error: string | null
   uploaded: boolean
@@ -15,6 +17,7 @@ type FileSlotProps = {
 // One of the two file boxes on Add sources: an empty drop zone, or the chosen file.
 export default function FileSlot({
   title,
+  help,
   file,
   error,
   uploaded,
@@ -23,6 +26,7 @@ export default function FileSlot({
   onRemove,
 }: FileSlotProps) {
   const [dragging, setDragging] = useState(false)
+  const helpId = useId()
 
   const errorMessage = error && (
     <p className="slot-error" role="alert">
@@ -90,6 +94,11 @@ export default function FileSlot({
       onDrop={handleDrop}
     >
       <h3 className="slot-title">{title}</h3>
+      {help && (
+        <p className="slot-help" id={helpId}>
+          {help}
+        </p>
+      )}
       <p className="slot-hint">
         Drop a file or{' '}
         <label className="link-button">
@@ -100,6 +109,7 @@ export default function FileSlot({
             accept={ACCEPT}
             disabled={disabled}
             aria-label={`${title} file`}
+            aria-describedby={help ? helpId : undefined}
             onChange={handleChange}
           />
         </label>

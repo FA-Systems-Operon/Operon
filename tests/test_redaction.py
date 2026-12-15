@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """M14: no email or phone number reaches a model.
 
 The fake Ollama server records every request body, and the tests check that

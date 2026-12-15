@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """AT 4.1 (#65): Given a draft exists awaiting review, when a reviewer opens the
 review inbox, then it appears in the list showing the client name and generation
 time. Given a reviewer selects a draft from the list, when the detail view opens,

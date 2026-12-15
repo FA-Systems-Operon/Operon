@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Create missing tables as operon_migrator, for production.
 
 In development the app creates missing tables itself when it starts. In production

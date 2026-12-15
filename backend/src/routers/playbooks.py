@@ -13,10 +13,7 @@ from src.db import get_db
 from src.models import Playbook, PlaybookVersion, ReviewStatus
 from src.schemas import ApproveIn, PlaybookApprovalOut, PlaybookVersionOut
 from src.staleness import mark_stale_for_playbook
-from src.versioning import (
-    get_latest_approved_playbook_version,
-    next_playbook_version,
-)
+from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/playbooks", tags=["playbooks"])
 
@@ -50,7 +47,7 @@ def update_playbook(
     if playbook is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Playbook not found")
 
-    version_number = next_playbook_version(db, playbook_id)
+    version_number = next_version(db, PlaybookVersion, playbook_id)
     version = PlaybookVersion(
         playbook_id=playbook_id,
         version_number=version_number,
@@ -81,7 +78,7 @@ def latest_approved_playbook(
     """Return the highest approved version number, regardless of approval time."""
     if db.get(Playbook, playbook_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Playbook not found")
-    version = get_latest_approved_playbook_version(db, playbook_id)
+    version = get_latest_approved(db, PlaybookVersion, playbook_id)
     if version is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No approved version found")
     return version

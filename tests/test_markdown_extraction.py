@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Checks for Markdown extraction that preserves readable document content."""
 
 import codecs

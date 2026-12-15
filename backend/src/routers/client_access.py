@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Admin endpoints for assigning users to clients (#148)."""
 
 import uuid

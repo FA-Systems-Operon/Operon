@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Database constraints for explicit user-to-client assignments (#148)."""
 
 import uuid

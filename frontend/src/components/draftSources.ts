@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 // Mirrors SourceLinkedProfile in backend/src/ai/source_prompt.py (#39/#40).
 export type SourceReference = {
   field: string
