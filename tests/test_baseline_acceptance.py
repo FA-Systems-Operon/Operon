@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """AT 2.1 (#45): Given a fake sample transcript, when the baseline script runs,
 then it returns a client profile with name, needs and goals, and the output is saved.
 
