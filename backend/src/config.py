@@ -8,6 +8,8 @@ class Settings:
 
     def __init__(self):
         self.DEBUG = os.getenv("DEBUG", "true").lower() == "true"
+        # "production" turns developer-only routes off (compose.prod.yaml sets it).
+        self.ENV = os.getenv("ENV", "development").strip().lower()
         # DEBUG, INFO, WARNING, ERROR or CRITICAL. Checked at startup.
         self.LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").strip().upper()
         self.DATABASE_URL = os.getenv("DATABASE_URL")

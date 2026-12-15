@@ -1,3 +1,4 @@
+import json
 from unittest.mock import patch
 
 import httpx
@@ -5,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
-from src.config import settings
+from src.config import Settings, settings
 from src.main import app, check_db, check_ollama
 from src.models import Role
 
@@ -33,6 +34,25 @@ def test_status_reports_db_and_ollama(admin_http):
     assert "db" in body
     assert "ollama" in body
     assert "status" in body["ollama"]
+
+
+def test_status_requires_login():
+    response = client.get("/api/v1/status")
+    assert response.status_code == 401
+    assert set(response.json()) == {"detail"}
+
+
+@pytest.mark.parametrize("role", [Role.STAFF, Role.REVIEWER, Role.VIEWER])
+def test_status_hides_internal_details_from_non_admins(sign_in, role, monkeypatch):
+    monkeypatch.setattr(settings, "OLLAMA_BASE_URL", "http://secret-host:11434")
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", "secret-model")
+    http, _ = sign_in(role)
+
+    response = http.get("/api/v1/status")
+
+    assert response.status_code == 403
+    assert "secret" not in response.text
+    assert "error:" not in response.text
 
 
 def test_ollama_test_requires_login():
@@ -110,19 +130,67 @@ def test_ollama_test_success(fake_ollama, admin_http):
     assert response.json() == {"model": "llama3", "response": "hello there"}
 
 
-def test_ollama_test_http_status_error(fake_ollama, admin_http):
-    fake_ollama(lambda request: httpx.Response(404, text="model not found"))
-    response = admin_http.get("/api/v1/ollama/test")
-    assert response.status_code == 503
-    detail = response.json()["detail"]
-    assert detail["ollama_status"] == 404
-    assert detail["ollama_body"] == "model not found"
+def test_ollama_test_sends_only_the_fixed_prompt(fake_ollama, admin_http):
+    sent = []
 
-
-def test_ollama_test_http_error(fake_ollama, admin_http):
     def handler(request):
-        raise httpx.ConnectError("offline", request=request)
+        sent.append(json.loads(request.content)["prompt"])
+        return httpx.Response(200, json={"response": "hello"})
 
     fake_ollama(handler)
+
+    response = admin_http.get(
+        "/api/v1/ollama/test", params={"prompt": "Write me an essay"}
+    )
+
+    assert response.status_code == 200
+    assert sent == ["Say hello."]
+
+
+def test_ollama_test_is_off_in_production(fake_ollama, admin_http, monkeypatch):
+    calls = []
+    fake_ollama(lambda request: calls.append(request) or httpx.Response(200, json={}))
+    monkeypatch.setattr(settings, "ENV", "production")
+
     response = admin_http.get("/api/v1/ollama/test")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "The model test is turned off in production"
+    assert calls == []
+
+
+def offline(request):
+    raise httpx.ConnectError("offline", request=request)
+
+
+@pytest.mark.parametrize(
+    ("handler", "logged"),
+    [
+        (
+            lambda request: httpx.Response(404, text="raw-ollama-body"),
+            "raw-ollama-body",
+        ),
+        (offline, "Cannot reach Ollama at http://secret-host:11434"),
+    ],
+)
+def test_ollama_test_failure_keeps_details_in_the_server_log(
+    fake_ollama, admin_http, monkeypatch, caplog, handler, logged
+):
+    fake_ollama(handler, model="secret-model")
+    monkeypatch.setattr(settings, "OLLAMA_BASE_URL", "http://secret-host:11434")
+
+    response = admin_http.get("/api/v1/ollama/test")
+
     assert response.status_code == 503
+    # Plain text: the status page shows it as it is.
+    assert response.json() == {
+        "detail": "The AI model is unavailable. Details are in the server log."
+    }
+    assert logged in caplog.text
+
+
+def test_production_setting_is_read_from_the_environment(monkeypatch):
+    monkeypatch.setenv("ENV", "Production")
+    assert Settings().ENV == "production"
+    monkeypatch.delenv("ENV")
+    assert Settings().ENV == "development"
