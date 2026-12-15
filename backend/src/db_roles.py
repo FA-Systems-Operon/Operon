@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Separate database roles for production (#214).
 
 Three roles, so the running app can't change the schema and support can't change data:

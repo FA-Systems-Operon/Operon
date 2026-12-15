@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Leveled logging, and no document text in the logs.
 
 The end-to-end tests upload documents containing a marker string, run the

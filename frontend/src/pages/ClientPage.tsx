@@ -13,6 +13,7 @@ import ClientProfileVersions from '../components/ClientProfileVersions'
 
 type ClientPageProps = {
   clientId: string | null
+  canStartIntake?: boolean
 }
 
 type ClientDetails = {
@@ -22,6 +23,7 @@ type ClientDetails = {
 
 export default function ClientPage({
   clientId,
+  canStartIntake = false,
 }: ClientPageProps) {
   const [details, setDetails] =
     useState<ClientDetails | null>(null)
@@ -108,12 +110,14 @@ export default function ClientPage({
               </p>
             </div>
 
-            <a
-              className="button button-primary"
-              href={addSourcesHref(clientId)}
-            >
-              + Add sources
-            </a>
+            {canStartIntake && (
+              <a
+                className="button button-primary"
+                href={addSourcesHref(clientId)}
+              >
+                + Add sources
+              </a>
+            )}
           </header>
 
           <div className="brain-detail-grid">

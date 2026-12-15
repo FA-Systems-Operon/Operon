@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Connect stored uploads, format-specific extractors, and text persistence."""
 
 import logging

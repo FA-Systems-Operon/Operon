@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Admin client grants through real sign-in and CSRF checks."""
 
 import uuid

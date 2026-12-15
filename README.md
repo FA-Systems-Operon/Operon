@@ -6,7 +6,7 @@ Concordia University | SOEN 490 Capstone Project | 2026–2027
 
 **Project Sponsor:** FA Systems Technologies Inc.
 
-Operon is an internal web application that helps a small agency onboard clients. A staff member uploads a de-identified sales-call transcript and the client's intake answers. An AI agent drafts a client profile, links each field to the text it came from, and flags missing or conflicting information. A signed-in reviewer then edits, approves, or rejects the draft.
+Operon is an internal web application that helps a small agency onboard clients. A staff member uploads a de-identified transcript of a call with the client and the client's intake answers. An AI agent drafts a client profile, links each field to the text it came from, and flags missing or conflicting information. A signed-in reviewer then edits, approves, or rejects the draft.
 
 Nothing the agent writes becomes an approved profile without a named human reviewer approving it.
 
@@ -379,6 +379,18 @@ Work is tracked in GitHub Issues and Pull Requests.
 5. Disclose AI use in every commit, pull request and issue, as the course requires.
 
 Use synthetic or de-identified data only. Never commit real personal information, API keys, passwords or `.env` files.
+
+### Reviewing
+
+Every pull request needs at least one human review before it merges.
+
+- **Say what you checked.** "LGTM" or "code looks good" isn't a review. Name what you looked at, e.g. "ran the tests locally, checked that other clients get a 404, read the migration".
+- **Stacked PRs:** review a stacked PR before it merges into its parent branch. If you'd rather review it together with the parent, close it and review the changes in the parent PR instead. Never merge into a parent branch without a review.
+- **Later work:** if a comment points to something for later, link an issue for it (e.g. "follow-up in #123").
+- **Copilot reviews don't replace a human review.** If Copilot couldn't run (e.g. "unable to review"), it isn't a review. Request Copilot at a lower effort if it runs out of quota.
+- **Aim for at least 2 reviews per person per iteration.**
+
+The reviewer checklist is in the pull request template (`.github/pull_request_template.md`), so it shows up on every PR.
 
 ---
 

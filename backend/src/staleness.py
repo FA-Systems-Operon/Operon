@@ -10,10 +10,7 @@ from src.models import (
     PlaybookVersion,
     ReviewStatus,
 )
-from src.versioning import (
-    get_latest_approved_client_profile_version,
-    get_latest_approved_playbook_version,
-)
+from src.versioning import get_latest_approved
 
 # Already terminal for this purpose: don't re-stamp or resurrect these.
 _SKIP = (ReviewStatus.STALE, ReviewStatus.REJECTED)
@@ -29,8 +26,8 @@ def is_artifact_stale(
     if profile_used is None:
         return True
 
-    latest_profile = get_latest_approved_client_profile_version(
-        db, profile_used.client_profile_id
+    latest_profile = get_latest_approved(
+        db, ClientProfileVersion, profile_used.client_profile_id
     )
     if latest_profile is None or latest_profile.id != profile_used.id:
         return True
@@ -39,8 +36,8 @@ def is_artifact_stale(
         playbook_used = db.get(PlaybookVersion, playbook_version_id)
         if playbook_used is None:
             return True
-        latest_playbook = get_latest_approved_playbook_version(
-            db, playbook_used.playbook_id
+        latest_playbook = get_latest_approved(
+            db, PlaybookVersion, playbook_used.playbook_id
         )
         if latest_playbook is None or latest_playbook.id != playbook_used.id:
             return True
@@ -60,7 +57,7 @@ def _mark(rows: list[ArtifactVersion], reason: str) -> list[ArtifactVersion]:
 def mark_stale_for_client_profile(
     db: Session, client_profile_id: uuid.UUID
 ) -> list[ArtifactVersion]:
-    latest = get_latest_approved_client_profile_version(db, client_profile_id)
+    latest = get_latest_approved(db, ClientProfileVersion, client_profile_id)
     if latest is None:
         return []
     older_ids = select(ClientProfileVersion.id).where(
@@ -87,7 +84,7 @@ def mark_stale_for_client_profile(
 def mark_stale_for_playbook(
     db: Session, playbook_id: uuid.UUID
 ) -> list[ArtifactVersion]:
-    latest = get_latest_approved_playbook_version(db, playbook_id)
+    latest = get_latest_approved(db, PlaybookVersion, playbook_id)
     if latest is None:
         return []
     older_ids = select(PlaybookVersion.id).where(

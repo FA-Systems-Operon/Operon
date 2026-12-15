@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Review inbox: latest profile drafts awaiting review (#54), and one draft (#57)."""
 
 import uuid

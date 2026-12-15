@@ -93,6 +93,14 @@ test('shows the client, status, version, generated time and a way back', async (
   expect(screen.getByRole('link', { name: '← Review inbox' })).toHaveAttribute('href', '#/reviews')
 })
 
+// #296: the transcript is a call or meeting with the client, not only a sales call.
+test('describes the draft as coming from the call transcript, not a sales call', async () => {
+  await openDraft()
+
+  expect(screen.getByText('Draft from the call transcript and intake answers')).toBeInTheDocument()
+  expect(screen.queryByText(/sales call/i)).not.toBeInTheDocument()
+})
+
 test('lists one row per field with its value and source tag, flags marked', async () => {
   await openDraft()
 

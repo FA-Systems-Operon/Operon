@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """AT 4.4 (#72): completed onboarding and review actions leave attributed events."""
 
 import uuid

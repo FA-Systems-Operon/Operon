@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Normalize extracted document text before it is stored."""
 
 import unicodedata

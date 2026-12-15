@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Extract readable plain text from Markdown documents."""
 
 from html.parser import HTMLParser

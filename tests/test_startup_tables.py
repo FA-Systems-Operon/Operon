@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Startup creates missing tables only when AUTO_CREATE_TABLES is on."""
 
 import pytest
