@@ -38,7 +38,7 @@ Each feature below was built through pull requests that declare AI help, almost 
 | Missing and conflicting information flags | US 3.3 (#42) | #150, #151, #152 | 50% or more |
 | Review inbox and draft review page | US 4.1 (#56) | #165, #166, #167, #168, #169 | 50% or more |
 | Draft editing with versioned saves | US 4.2 (#58) | #185, #193 | 50% or more |
-| Approve and reject drafts | US 4.3 (#61) | #188, #190, #196 | 50% or more (#196); #188 and #190 undeclared |
+| Approve and reject drafts | US 4.3 (#61) | #188, #190, #196 | 50% or more |
 | Audit trail recording and audit log view | US 4.4 (#69) | #191, #202, #204 | 50% or more |
 | Sign-in, invitations and sessions | US 5.1 (#136) | #182, #183 | 50% or more (#183); #182 undeclared |
 | Role-based access | US 5.2 (#142) | #283, #285 | 50% or more |
@@ -47,7 +47,7 @@ Each feature below was built through pull requests that declare AI help, almost 
 | Trustworthy evidence in drafts | US 6.6 (#229) | #172, #236, #239 | 50% or more (#239); #172 "~50% or more" and #236 "~40%" |
 | Brain client page (in progress) | US 6.3 (#175) | #290 | 50% or more |
 
-> [CONFIRM] Owners of #117, #119, #121, #182, #188 and #190: these pull requests have no AI declaration. State the level here and in the file headers.
+> [CONFIRM] Owners of #117, #119, #121 and #182: these pull requests have no AI declaration. State the level here and in the file headers.
 
 > [CONFIRM] Ririkard: #172 ("~50% or more") and #236 ("~40%") don't use one of the three course levels. Say which level applies, likely "50% or more AI-generated" and "Below 50% AI-generated".
 
