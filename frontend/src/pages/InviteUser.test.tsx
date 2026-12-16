@@ -53,9 +53,46 @@ test('an admin creates an invite link and sees it once', async () => {
 
   // Generic invite: only the email is sent, with the CSRF header the backend requires.
   const call = fetchMock.mock.calls.find(([url]) => String(url) === '/api/v1/users/invite')
-  expect(JSON.parse(String(call?.[1]?.body))).toEqual({ email: 'nina@example.com' })
+  expect(JSON.parse(String(call?.[1]?.body))).toEqual({ email: 'nina@example.com', role: 'viewer', })
   expect(call?.[1]?.headers).toMatchObject({ 'X-CSRF-Token': 'test-csrf-token' })
 })
+
+test('the role defaults to viewer and offers every role', async () => {
+  mockSignedIn('admin')
+  window.location.hash = '#/invite'
+  render(<App />)
+
+  const select = await screen.findByLabelText('Role')
+  expect(select).toHaveValue('viewer')
+  expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Viewer',
+    'Staff',
+    'Reviewer',
+    'Admin',
+  ])
+})
+
+test('the chosen role is sent with the invite', async () => {
+  document.cookie = 'operon_csrf=test-csrf-token'
+  const fetchMock = mockSignedIn('admin', {
+    '/api/v1/users/invite': () => json(201, { ...invite, role: 'reviewer' }),
+  })
+  const typing = userEvent.setup()
+  window.location.hash = '#/invite'
+  render(<App />)
+
+  await typing.type(await screen.findByLabelText('Email address'), 'nina@example.com')
+  await typing.selectOptions(screen.getByLabelText('Role'), 'reviewer')
+  await typing.click(screen.getByRole('button', { name: 'Create invite link' }))
+
+  await screen.findByLabelText('Invitation link')
+  const call = fetchMock.mock.calls.find(([url]) => String(url) === '/api/v1/users/invite')
+  expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+    email: 'nina@example.com',
+    role: 'reviewer',
+  })
+})
+
 
 test('the invite page shows the backend message for an existing account', async () => {
   mockSignedIn('admin', {
@@ -97,6 +134,7 @@ test('people who are not admins do not get the invite form or the nav link', asy
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Only admins can invite people.')
   expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Role')).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Invite' })).not.toBeInTheDocument()
 })
 

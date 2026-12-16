@@ -1,5 +1,7 @@
+import base64
 import hashlib
 import hmac
+import logging
 import math
 import os
 import secrets
@@ -15,6 +17,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from src.config import settings
 from src.db import get_db
 from src.models import Invitation, LoginAttempt, Role, User, UserSession
 
@@ -38,6 +41,9 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 128  # stops someone sending a huge "password" to burn CPU
+
+PEPPER_MARKER = "p1$"
+log = logging.getLogger(__name__)
 
 _hasher = PasswordHasher()  # Argon2id with the library's recommended settings
 # Checked when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -87,15 +93,44 @@ def validate_password(password: str) -> None:
         raise AuthError(f"Password must be at most {MAX_PASSWORD_LENGTH} characters")
 
 
+def _pepper() -> bytes | None:
+    # use PASSWORD_PEPPER for prod and none for dev
+    return settings.PASSWORD_PEPPER.encode() if settings.PASSWORD_PEPPER else None
+
+
+def _peppered(password: str, pepper: bytes) -> str:
+    # Mix pepper in poassword
+    digest = hmac.new(pepper, password.encode(), hashlib.sha256).digest()
+    return base64.b64encode(digest).decode()
+
+
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    pepper = _pepper()
+    if pepper is None:
+        return _hasher.hash(password)
+    return PEPPER_MARKER + _hasher.hash(_peppered(password, pepper))
 
 
 def verify_password(password_hash: str, password: str) -> bool:
     try:
-        return _hasher.verify(password_hash, password)
+        if password_hash.startswith(PEPPER_MARKER):
+            pepper = _pepper()
+            if pepper is None:
+                log.error("PASSWORD_PEPPER is unset")
+                return False
+            return _hasher.verify(
+                password_hash.removeprefix(PEPPER_MARKER), _peppered(password, pepper)
+            )
+        return _hasher.verify(password_hash, password)  # old hash, no pepper
     except (VerificationError, InvalidHashError):
         return False
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    if password_hash.startswith(PEPPER_MARKER):
+        return _hasher.check_needs_rehash(password_hash.removeprefix(PEPPER_MARKER))
+    # upgrade old hash and give it pepper
+    return _pepper() is not None or _hasher.check_needs_rehash(password_hash)
 
 
 # --- users and invitations ------------------------------------------------------------
@@ -224,6 +259,9 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
         return None
     if not verify_password(user.password_hash, password) or not user.is_active:
         return None
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
+        db.commit()
     return user
 
 
@@ -366,9 +404,9 @@ CurrentUser = Annotated[User, Depends(current_user)]
 AdminUser = Annotated[User, Depends(require_role(Role.ADMIN))]
 # Uploading sources and starting intake.
 StaffUser = Annotated[User, Depends(require_role(Role.STAFF, Role.ADMIN))]
-# Viewing drafts, editing them, and approving or rejecting them.
+# Viewing drafts, playbooks, artifacts, editing them, and approving or rejecting them.
 ReviewerUser = Annotated[User, Depends(require_role(Role.REVIEWER, Role.ADMIN))]
-# Reading client records. Per-client assignment is a later change.
+# Reading client records.
 RecordUser = Annotated[
     User, Depends(require_role(Role.STAFF, Role.REVIEWER, Role.ADMIN))
 ]

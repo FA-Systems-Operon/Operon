@@ -6,8 +6,12 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: operon_caddy
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -57,6 +61,8 @@ services:
       LOG_LEVEL: "WARNING"
       ENV: "production"
       
+      COOKIE_SECURE: "true"
+      PASSWORD_PEPPER: ${PASSWORD_PEPPER:?Set PASSWORD_PEPPER}
       AI_PROVIDER: ${AI_PROVIDER:-ollama}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL}

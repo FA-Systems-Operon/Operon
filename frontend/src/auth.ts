@@ -1,4 +1,12 @@
-export type Role = 'admin' | 'reviewer' | 'viewer'
+export type Role = 'admin' | 'reviewer' | 'staff' | 'viewer'
+
+export const ROLE_OPTIONS: { value: Role; label: string }[] = [
+  { value: 'viewer', label: 'Viewer' },
+  { value: 'staff', label: 'Staff' },
+  { value: 'reviewer', label: 'Reviewer' },
+  { value: 'admin', label: 'Admin' },
+]
+export const DEFAULT_INVITE_ROLE: Role = 'viewer'
 
 export type AuthUser = {
   id: string
@@ -121,12 +129,12 @@ export type Invite = {
 
 // Admin only. Creates a generic invitation (the backend gives the new account the
 // default role; roles are changed later).
-export async function createInvite(email: string): Promise<Invite> {
+export async function createInvite(email: string, role: Role = DEFAULT_INVITE_ROLE): Promise<Invite> {
   const response = await fetch('/api/v1/users/invite', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, role }),
   })
 
   if (response.status === 403) throw new Error('Only admins can invite people.')

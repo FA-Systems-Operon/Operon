@@ -59,6 +59,30 @@ def test_an_admin_can_still_choose_a_role_through_the_api(client, db_session):
     assert invite(client, headers, role="reviewer").json()["role"] == "reviewer"
 
 
+@pytest.mark.parametrize("role", list(Role))
+def test_the_chosen_role_carries_through_to_the_new_account(client, db_session, role):
+    headers = sign_in(client, db_session, "admin@example.com", Role.ADMIN)
+    invited = invite(client, headers, role=role.value)
+    assert invited.status_code == 201
+    assert invited.json()["role"] == role.value
+
+    browser = TestClient(app)
+    accepted = accept(browser, invited.json()["invite_token"])
+
+    assert accepted.status_code == 201
+    assert accepted.json()["role"] == role.value
+    login = browser.post(
+        "/api/v1/auth/login", json={"email": "nina@example.com", "password": PASSWORD}
+    )
+    assert login.status_code == 200
+    assert browser.get("/api/v1/me").json()["role"] == role.value
+
+
+def test_invite_rejects_an_unknown_role(client, db_session):
+    headers = sign_in(client, db_session, "admin@example.com", Role.ADMIN)
+    assert invite(client, headers, role="superuser").status_code == 422
+
+
 def test_invite_requires_sign_in(client):
     assert invite(client, {}).status_code == 401
 

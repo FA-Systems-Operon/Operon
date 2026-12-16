@@ -3,7 +3,7 @@
 from pathlib import Path
 
 COMPOSE_PROD = Path(__file__).resolve().parents[1] / "compose.prod.yaml"
-
+CADDYFILE = COMPOSE_PROD.with_name("Caddyfile")
 
 def _backend_database_url() -> str:
     lines = [
@@ -28,3 +28,31 @@ def test_backend_does_not_use_the_superuser():
 
 def test_backend_does_not_create_tables_at_startup():
     assert 'AUTO_CREATE_TABLES: "false"' in COMPOSE_PROD.read_text()
+
+
+def test_backend_requires_a_password_pepper():
+    # The ":?" makes compose refuse to start when PASSWORD_PEPPER is not set.
+    assert "PASSWORD_PEPPER: ${PASSWORD_PEPPER:?" in COMPOSE_PROD.read_text()
+
+
+def test_session_cookies_are_secure_in_production():
+    assert 'COOKIE_SECURE: "true"' in COMPOSE_PROD.read_text()
+
+
+def test_caddy_publishes_http_and_https_ports():
+    text = COMPOSE_PROD.read_text()
+    # 80 serves the redirect and certificate challenge, 443 serves TLS.
+    for port in ('"80:80"', '"443:443"', '"443:443/udp"'):
+        assert port in text
+
+def test_only_the_proxy_publishes_ports():
+    assert COMPOSE_PROD.read_text().count("ports:") == 1
+
+def test_caddy_gets_the_domain():
+    assert "DOMAIN: ${DOMAIN:?" in COMPOSE_PROD.read_text()
+    
+def test_caddy_serves_https_with_hsts():
+    text = CADDYFILE.read_text()
+    assert "auto_https off" not in text
+    assert "http://" not in text
+    assert "Strict-Transport-Security" in text
