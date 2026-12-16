@@ -14,46 +14,52 @@ def test_edit_approve_and_staleness_preserve_history(
 ):
     profile = profile_factory(data={"area": "Montreal"})
     playbook = playbook_factory(data={"rule": "Original rule"})
-    assert api.approve_profile(profile.client_profile_id, profile.id).status_code == 200
+    # A profile draft is approved as a new version; a playbook in place (#245).
+    profile_approval = api.approve_profile(profile.client_profile_id, profile.id)
+    assert profile_approval.status_code == 200
+    approved_profile_id = profile_approval.json()["version"]["id"]
     assert api.approve_playbook(playbook.playbook_id, playbook.id).status_code == 200
     if source_kind == "profile":
-        parent_id, source_id = profile.client_profile_id, profile.id
+        parent_id, source_id = profile.client_profile_id, approved_profile_id
         path, approve = "/api/v1/client-profiles", api.approve_profile
+        http, approver, original_index = api.http, api.reviewer, 1
     else:
         parent_id, source_id = playbook.playbook_id, playbook.id
         path, approve = "/api/v1/playbooks", api.approve_playbook
+        http, approver, original_index = api.admin_http, api.admin, 0
     url = f"{path}/{parent_id}"
-    original = api.http.get(f"{url}/latest-approved").json()
-    artifact_response = api.artifact(demo_client.id, profile.id, playbook.id)
+    original = http.get(f"{url}/latest-approved").json()
+    assert original["id"] == str(source_id)
+    artifact_response = api.artifact(demo_client.id, approved_profile_id, playbook.id)
     assert artifact_response.status_code == 201
     artifact = artifact_response.json()
     approval = api.approve_artifact(artifact["artifact_id"], artifact["id"])
     assert approval.status_code == 200
     artifact_before = approval.json()
 
-    edited = api.http.put(f"{url}", json={"changed": "Reviewed correction"})
+    edited = http.put(f"{url}", json={"changed": "Reviewed correction"})
     assert edited.status_code == 200
     draft = edited.json()
     assert draft["id"] != str(source_id)
-    assert draft["version_number"] == 2
+    assert draft["version_number"] == original["version_number"] + 1
     assert draft["status"] == "draft"
     assert draft["approved_at"] is None
     assert draft["approved_by"] is None
-    assert api.http.get(f"{url}/latest-approved").json() == original
-    assert api.http.get(f"{url}/versions").json()[0] == original
+    assert http.get(f"{url}/latest-approved").json() == original
+    assert http.get(f"{url}/versions").json()[original_index] == original
     assert api.history(artifact["artifact_id"])[0] == artifact_before
     assert api.stale(demo_client.id) == []
 
     approved = approve(parent_id, draft["id"])
     assert approved.status_code == 200
     assert approved.json()["newly_stale_artifact_version_ids"] == [artifact["id"]]
-    current = api.http.get(f"{url}/latest-approved").json()
-    assert current["id"] == draft["id"]
+    current = http.get(f"{url}/latest-approved").json()
+    assert current["id"] == approved.json()["version"]["id"]
     assert current["status"] == "approved"
     assert current["data"] == draft["data"]
-    assert current["approved_by"] == api.reviewer
+    assert current["approved_by"] == approver
     # The old source remains approved history; only the dependent artifact is stale.
-    assert api.http.get(f"{url}/versions").json()[0] == original
+    assert http.get(f"{url}/versions").json()[original_index] == original
     stale = api.history(artifact["artifact_id"])[0]
     assert stale["status"] == "stale"
     assert stale["stale_at"] is not None
@@ -78,14 +84,15 @@ def test_failed_staleness_marking_rolls_back_approval(
     if source_kind == "profile":
         original = profile_factory(approved=True)
         parent_id = original.client_profile_id
-        path, approve = "/api/v1/client-profiles", api.approve_profile
-        target = "src.routers.client_profiles.mark_stale_for_client_profile"
+        path, approve, http = "/api/v1/client-profiles", api.approve_profile, api.http
+        target = "src.approvals.mark_stale_for_client_profile"
     else:
         original = playbook_factory(approved=True)
         parent_id = original.playbook_id
         path, approve = "/api/v1/playbooks", api.approve_playbook
-        target = "src.routers.playbooks.mark_stale_for_playbook"
-    draft = api.http.put(f"{path}/{parent_id}", json={"changed": True}).json()
+        http = api.admin_http
+        target = "src.approvals.mark_stale_for_playbook"
+    draft = http.put(f"{path}/{parent_id}", json={"changed": True}).json()
 
     def fail_marking(*args):
         raise RuntimeError("simulated marking failure")
@@ -100,10 +107,11 @@ def test_failed_staleness_marking_rolls_back_approval(
     try:
         with pytest.raises(RuntimeError, match="simulated marking failure"):
             approve(parent_id, draft["id"])
-        latest = api.http.get(f"{path}/{parent_id}/latest-approved")
+        latest = http.get(f"{path}/{parent_id}/latest-approved")
         assert latest.status_code == 200
         assert latest.json()["id"] == str(original.id)
-        history = api.http.get(f"{path}/{parent_id}/versions").json()
+        history = http.get(f"{path}/{parent_id}/versions").json()
+        assert len(history) == 2
         assert history[1]["status"] == "draft"
         assert history[1]["approved_at"] is None
         assert history[1]["approved_by"] is None

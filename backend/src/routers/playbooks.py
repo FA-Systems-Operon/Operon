@@ -1,18 +1,21 @@
-"""Endpoints for creating and versioning playbooks."""
+"""Endpoints for creating and versioning playbooks.
+
+Playbooks are shared across clients, so creating, changing and approving them is
+for admins only (role table, #209); reviewers can read them.
+"""
 
 import uuid
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.auth import ReviewerUser, StaffUser
+from src.approvals import approve_version
+from src.auth import AdminUser, ReviewerUser
 from src.db import get_db
-from src.models import Playbook, PlaybookVersion, ReviewStatus
-from src.schemas import ApproveIn, PlaybookApprovalOut, PlaybookVersionOut
-from src.staleness import mark_stale_for_playbook
+from src.models import Playbook, PlaybookVersion
+from src.routers.errors import commit_or_http_error
+from src.schemas import PlaybookApprovalOut, PlaybookVersionOut
 from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/playbooks", tags=["playbooks"])
@@ -21,7 +24,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 @router.post("", response_model=PlaybookVersionOut, status_code=status.HTTP_201_CREATED)
-def create_playbook(db: DbSession, staff: StaffUser) -> PlaybookVersion:
+def create_playbook(db: DbSession, admin: AdminUser) -> PlaybookVersion:
     """Create a new playbook and its first version."""
     playbook = Playbook()
     db.add(playbook)
@@ -40,7 +43,7 @@ def create_playbook(db: DbSession, staff: StaffUser) -> PlaybookVersion:
 
 @router.put("/{playbook_id}", response_model=PlaybookVersionOut)
 def update_playbook(
-    playbook_id: uuid.UUID, data: dict, db: DbSession, reviewer: ReviewerUser
+    playbook_id: uuid.UUID, data: dict, db: DbSession, admin: AdminUser
 ) -> PlaybookVersion:
     """Create a new immutable version of a playbook instead of overwriting."""
     playbook = db.get(Playbook, playbook_id)
@@ -90,36 +93,15 @@ def latest_approved_playbook(
 def approve_playbook_version(
     playbook_id: uuid.UUID,
     version_id: uuid.UUID,
-    body: ApproveIn,
     db: DbSession,
-    reviewer: ReviewerUser,
+    admin: AdminUser,
 ) -> PlaybookApprovalOut:
-    """approve and mark artifacts from older versions as stale
-    get a lock using FOR UPDATE to avoid modifications
-    """
-    if db.get(Playbook, playbook_id, with_for_update=True) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Playbook not found")
-    version = db.scalar(
-        select(PlaybookVersion)
-        .where(
-            PlaybookVersion.id == version_id,
-            PlaybookVersion.playbook_id == playbook_id,
-        )
-        .with_for_update()
-    )
-    if version is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Playbook version not found")
-    if version.approved_at is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Version is already approved")
-
-    version.status = ReviewStatus.APPROVED
-    version.approved_by = reviewer.id
-    version.approved_at = datetime.now(UTC)
-    db.flush()
-
-    stale = mark_stale_for_playbook(db, playbook_id)
-    db.commit()
+    """Approve the latest open version as the signed-in admin, and mark artifacts
+    built from older versions stale in the same transaction."""
+    with commit_or_http_error(db):
+        approval = approve_version(db, PlaybookVersion, playbook_id, version_id, admin)
+    db.refresh(approval.version)
     return PlaybookApprovalOut(
-        version=PlaybookVersionOut.model_validate(version),
-        newly_stale_artifact_version_ids=[a.id for a in stale],
+        version=PlaybookVersionOut.model_validate(approval.version),
+        newly_stale_artifact_version_ids=[a.id for a in approval.newly_stale],
     )

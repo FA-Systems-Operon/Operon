@@ -2,6 +2,13 @@
 
 import uuid
 
+import pytest
+
+from src.approvals import NOT_LATEST
+from src.auth import current_user
+from src.main import app
+from src.models import Role
+
 # --- POST /playbooks ---
 
 
@@ -144,14 +151,54 @@ def test_approve_version_of_a_different_playbook_returns_404(api, playbook_facto
     assert response.status_code == 404
 
 
-def test_approve_requires_approved_by(client, playbook_factory):
+def test_approve_records_the_signed_in_admin_not_the_body(api, playbook_factory):
+    """#245: the approver comes from the session; a body naming someone is ignored."""
     v1 = playbook_factory()
 
-    response = client.post(
-        f"/api/v1/playbooks/{v1.playbook_id}/versions/{v1.id}/approve", json={}
+    response = api.admin_http.post(
+        f"/api/v1/playbooks/{v1.playbook_id}/versions/{v1.id}/approve",
+        json={"approved_by": str(uuid.uuid4())},
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["version"]["approved_by"] == api.admin
+
+
+@pytest.mark.parametrize("role", [None, Role.VIEWER, Role.STAFF, Role.REVIEWER])
+def test_only_an_admin_can_create_change_or_approve_a_playbook(
+    role, client, db_session, playbook_factory, sign_in
+):
+    """#245: no session is 401; any role but admin is 403 (role table, #209)."""
+    v1 = playbook_factory()
+    if role is None:
+        app.dependency_overrides.pop(current_user, None)  # no signed-in user
+        http, expected = client, 401
+    else:
+        http, expected = sign_in(role)[0], 403
+
+    assert http.post("/api/v1/playbooks").status_code == expected
+    assert (
+        http.put(f"/api/v1/playbooks/{v1.playbook_id}", json={}).status_code == expected
+    )
+    approve = f"/api/v1/playbooks/{v1.playbook_id}/versions/{v1.id}/approve"
+    assert http.post(approve).status_code == expected
+    db_session.refresh(v1)
+    assert v1.approved_at is None and v1.approved_by is None
+
+
+def test_older_version_cannot_be_approved_once_a_newer_one_exists(
+    api, playbook_factory
+):
+    """Only the latest version is approvable, so the record never rolls back."""
+    v1 = playbook_factory()
+    pid = v1.playbook_id
+    v2 = api.admin_http.put(f"/api/v1/playbooks/{pid}", json={"n": 2}).json()
+
+    response = api.approve_playbook(pid, v1.id)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": NOT_LATEST}
+    assert api.approve_playbook(pid, v2["id"]).status_code == 200
 
 
 # --- GET /playbooks/{id}/latest-approved ---
@@ -188,23 +235,6 @@ def test_latest_approved_ignores_newer_unapproved_drafts(client, playbook_factor
     response = client.get(f"/api/v1/playbooks/{v1.playbook_id}/latest-approved")
 
     assert response.json()["id"] == str(v1.id)
-
-
-def test_latest_approved_is_highest_version_not_latest_approval(
-    client, api, playbook_factory
-):
-    """Approving an older version later must not roll the current record back."""
-    v1 = playbook_factory()
-    pid = v1.playbook_id
-    v2 = api.http.put(f"/api/v1/playbooks/{pid}", json={"n": 2}).json()
-    v3 = api.http.put(f"/api/v1/playbooks/{pid}", json={"n": 3}).json()
-
-    api.approve_playbook(pid, v3["id"])
-    api.approve_playbook(pid, v2["id"])  # approved afterwards, but older
-
-    response = api.http.get(f"/api/v1/playbooks/{pid}/latest-approved")
-
-    assert response.json()["id"] == v3["id"]
 
 
 def test_old_unprefixed_playbooks_path_is_gone(client):

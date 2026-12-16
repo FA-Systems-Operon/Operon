@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from src.approvals import NOT_LATEST
 from src.models import AuditEvent, ClientProfileVersion, ReviewStatus
 
 DRAFT = {"name": "Maya Chen", "needs": ["More bookings"], "goals": ["Fill winter"]}
@@ -115,7 +116,9 @@ def test_stale_draft_is_409_with_detail_and_writes_nothing(
     before = snapshot(db_session, draft)
     response = post(client, route, draft)
     assert response.status_code == 409
-    assert response.json() == {"detail": STALE_DETAIL}
+    # Approve gives the shared approval service's answer (#245).
+    detail = NOT_LATEST if route == "approve" else STALE_DETAIL
+    assert response.json() == {"detail": detail}
     assert snapshot(db_session, draft) == before
 
 

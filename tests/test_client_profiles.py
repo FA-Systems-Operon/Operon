@@ -4,7 +4,10 @@ import uuid
 
 from sqlalchemy import select
 
+from src.approvals import NO_DRAFT_DATA, NOT_LATEST
 from src.models import AuditEvent, Role
+
+DRAFT = {"name": "Maya Chen", "needs": ["More bookings"]}
 
 # --- POST /client-profiles ---
 
@@ -125,13 +128,16 @@ def test_list_versions_unknown_client_profile_returns_404(client):
 
 
 def test_approve_client_profile_version(api, profile_factory):
-    v1 = profile_factory()
+    """The draft is saved as a new approved version, as on the review screen."""
+    v1 = profile_factory(data=DRAFT)
 
     response = api.approve_profile(v1.client_profile_id, v1.id)
 
     assert response.status_code == 200
     body = response.json()
-    assert body["version"]["id"] == str(v1.id)
+    assert body["version"]["id"] != str(v1.id)
+    assert body["version"]["version_number"] == 2
+    assert body["version"]["data"] == DRAFT
     assert body["version"]["status"] == "approved"
     assert body["version"]["approved_by"] == api.reviewer
     assert body["version"]["approved_at"] is not None
@@ -139,7 +145,7 @@ def test_approve_client_profile_version(api, profile_factory):
 
 
 def test_approve_records_the_signed_in_reviewer_not_the_body(api, profile_factory):
-    v1 = profile_factory()
+    v1 = profile_factory(data=DRAFT)
 
     response = api.http.post(
         f"/api/v1/client-profiles/{v1.client_profile_id}/versions/{v1.id}/approve",
@@ -153,7 +159,7 @@ def test_approve_records_the_signed_in_reviewer_not_the_body(api, profile_factor
 def test_approve_needs_a_signed_in_reviewer_with_csrf(
     client, db_session, profile_factory, sign_in
 ):
-    v1 = profile_factory()
+    v1 = profile_factory(data=DRAFT)
     path = f"/api/v1/client-profiles/{v1.client_profile_id}/versions/{v1.id}/approve"
     body = {"approved_by": str(uuid.uuid4())}
     viewer, _ = sign_in(Role.VIEWER)
@@ -166,6 +172,16 @@ def test_approve_needs_a_signed_in_reviewer_with_csrf(
     db_session.refresh(v1)
     assert v1.approved_at is None
     assert sign_in(Role.ADMIN)[0].post(path).status_code == 200
+
+
+def test_approve_empty_profile_returns_422(api, profile_factory):
+    """The empty {} placeholder v1 is not a draft to approve."""
+    v1 = profile_factory()
+
+    response = api.approve_profile(v1.client_profile_id, v1.id)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": NO_DRAFT_DATA}
 
 
 def test_approve_already_approved_version_returns_409(api, db_session, profile_factory):
@@ -206,7 +222,7 @@ def test_approve_version_of_a_different_profile_returns_404(
 
 
 def test_approval_audit_uses_session_actor(api, db_session, profile_factory):
-    version = profile_factory()
+    version = profile_factory(data=DRAFT)
     response = api.http.post(
         f"/api/v1/client-profiles/{version.client_profile_id}/versions/{version.id}/approve",
         json={"approved_by": str(uuid.uuid4())},
@@ -217,12 +233,12 @@ def test_approval_audit_uses_session_actor(api, db_session, profile_factory):
     assert audit.actor_id == uuid.UUID(api.reviewer)
     assert audit.action == "approve"
     assert audit.object_id == version.client_profile_id
-    assert audit.version_id == version.id
+    assert str(audit.version_id) == response.json()["version"]["id"]
 
 
 def test_approve_needs_no_body(api, profile_factory):
     """The approver comes from the session, so no approved_by is sent."""
-    v1 = profile_factory()
+    v1 = profile_factory(data=DRAFT)
 
     response = api.http.post(
         f"/api/v1/client-profiles/{v1.client_profile_id}/versions/{v1.id}/approve",
@@ -274,21 +290,20 @@ def test_latest_approved_ignores_newer_unapproved_drafts(client, profile_factory
     assert response.json()["id"] == str(v1.id)
 
 
-def test_latest_approved_is_highest_version_not_latest_approval(
-    client, api, profile_factory
-):
-    """Approving an older version later must not roll the current record back."""
+def test_older_version_cannot_be_approved_once_a_newer_one_exists(api, profile_factory):
+    """Only the latest version is approvable, so the record never rolls back."""
     v1 = profile_factory()
     pid = v1.client_profile_id
     v2 = api.http.put(f"/api/v1/client-profiles/{pid}", json={"n": 2}).json()
     v3 = api.http.put(f"/api/v1/client-profiles/{pid}", json={"n": 3}).json()
 
-    api.approve_profile(pid, v3["id"])
-    api.approve_profile(pid, v2["id"])
+    approved = api.approve_profile(pid, v3["id"]).json()["version"]
+    response = api.approve_profile(pid, v2["id"])
 
-    response = api.http.get(f"/api/v1/client-profiles/{pid}/latest-approved")
-
-    assert response.json()["id"] == v3["id"]
+    assert response.status_code == 409
+    assert response.json() == {"detail": NOT_LATEST}
+    latest = api.http.get(f"/api/v1/client-profiles/{pid}/latest-approved")
+    assert latest.json()["id"] == approved["id"]
 
 
 def test_old_unprefixed_client_profiles_path_is_gone(client, demo_client):

@@ -199,12 +199,6 @@ class PlaybookVersionOut(BaseModel):
     approved_at: datetime | None = None
 
 
-class ApproveIn(BaseModel):
-    """Who is approving. TODO: derive from the authenticated user once auth exists."""
-
-    approved_by: uuid.UUID
-
-
 class ProfileApprovalOut(BaseModel):
     """Result of approving a profile version, including what it made stale."""
 

@@ -1,11 +1,11 @@
 import uuid
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, aliased
 
+from src.approvals import approve_version
 from src.auth import ReviewerUser
 from src.client_scope import (
     client_filter,
@@ -23,13 +23,12 @@ from src.models import (
     PlaybookVersion,
     ReviewStatus,
 )
+from src.routers.errors import commit_or_http_error
 from src.schemas import (
-    ApproveIn,
     ArtifactIn,
     ArtifactVersionIn,
     ArtifactVersionOut,
 )
-from src.staleness import _mark, is_artifact_stale
 from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/artifacts", tags=["artifacts"])
@@ -189,42 +188,18 @@ def list_artifact_versions(
 def approve_artifact_version(
     artifact_id: uuid.UUID,
     version_id: uuid.UUID,
-    body: ApproveIn,
     db: DbSession,
     reviewer: ReviewerUser,
 ) -> ArtifactVersion:
-    """Approve an artifact version, but only if its inputs are still current."""
+    """Approve the latest open version, but only if its inputs are still current.
+
+    If they are not, the version is marked stale (and stays stale) and a 409 says
+    to create a new version from the current approved context.
+    """
     ensure_artifact_access(db, reviewer, artifact_id, "Artifact version not found")
-    artifact = db.get(Artifact, artifact_id, with_for_update=True)
-    version = db.get(ArtifactVersion, version_id)
-    if artifact is None or version is None or version.artifact_id != artifact_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Artifact version not found")
-    if version.status not in (ReviewStatus.DRAFT, ReviewStatus.IN_REVIEW):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"Cannot approve a {version.status.value} version"
+    with commit_or_http_error(db):
+        approval = approve_version(
+            db, ArtifactVersion, artifact_id, version_id, reviewer
         )
-
-    # Lock the same parent rows the approve endpoints lock, then re-check.
-    pv = db.get(ClientProfileVersion, version.client_profile_version_id)
-    db.get(ClientProfile, pv.client_profile_id, with_for_update=True)
-    if version.playbook_version_id is not None:
-        pbv = db.get(PlaybookVersion, version.playbook_version_id)
-        db.get(Playbook, pbv.playbook_id, with_for_update=True)
-
-    if is_artifact_stale(
-        db, version.client_profile_version_id, version.playbook_version_id
-    ):
-        _mark([version], "Inputs were superseded before this version was approved.")
-        db.commit()
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Inputs are out of date; this version is now stale. "
-            "Create a new version from the current approved context.",
-        )
-
-    version.status = ReviewStatus.APPROVED
-    version.approved_by = reviewer.id
-    version.approved_at = datetime.now(UTC)
-    db.commit()
-    db.refresh(version)
-    return version
+    db.refresh(approval.version)
+    return approval.version

@@ -242,8 +242,7 @@ class ClientProfileVersion(Base):
     """An immutable snapshot of a ClientProfile at a point in time.
 
     Never overwrite snapshot data — insert a new row with an incremented version_number.
-    Approval metadata may be set separately by the approval workflow.
-    The data column is a placeholder until the profile schema is defined.
+    Approval metadata is set only by the approval service (src.approvals).
     """
 
     __tablename__ = "client_profile_versions"
@@ -253,7 +252,7 @@ class ClientProfileVersion(Base):
         ForeignKey("client_profiles.id"), index=True
     )
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Placeholder: replace with typed columns once the profile schema is agreed on.
+    # The profile as JSON, in the shape the onboarding draft produces.
     data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -300,7 +299,7 @@ class PlaybookVersion(Base):
         ForeignKey("playbooks.id"), index=True
     )
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Placeholder: replace with typed columns once the playbook schema is agreed on.
+    # The playbook content as JSON.
     data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

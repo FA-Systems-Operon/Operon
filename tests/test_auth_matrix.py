@@ -71,17 +71,17 @@ MATRIX = [
         "/api/v1/client-profiles/{profile_id}/versions/{version_id}/approve",
         REVIEWER_GATE,
     ),
-    # --- playbooks (admin only) ------------------------------------------------------
-    ("POST", "/api/v1/playbooks", STAFF_GATE),
-    ("PUT", "/api/v1/playbooks/{playbook_id}", REVIEWER_GATE),
+    # --- playbooks (admin writes, reviewers read) -------------------------------------
+    ("POST", "/api/v1/playbooks", ADMIN),
+    ("PUT", "/api/v1/playbooks/{playbook_id}", ADMIN),
     ("GET", "/api/v1/playbooks/{playbook_id}/versions", REVIEWER_GATE),
     ("GET", "/api/v1/playbooks/{playbook_id}/latest-approved", REVIEWER_GATE),
     (
         "POST",
         "/api/v1/playbooks/{playbook_id}/versions/{version_id}/approve",
-        REVIEWER_GATE,
+        ADMIN,
     ),
-    # --- artifacts (admin only) ------------------------------------------------------
+    # --- artifacts (reviewers and admins) ---------------------------------------------
     ("POST", "/api/v1/artifacts", REVIEWER_GATE),
     ("POST", "/api/v1/artifacts/{artifact_id}/versions", REVIEWER_GATE),
     ("GET", "/api/v1/artifacts/{artifact_id}/versions", REVIEWER_GATE),
