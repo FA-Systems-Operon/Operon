@@ -1,15 +1,19 @@
+import logging
 import threading
 import uuid
 from datetime import timedelta
 from typing import Annotated
 
 import pytest
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from src import auth as auth_module
 from src.auth import (
+    PEPPER_MARKER,
     AuthError,
     accept_invitation,
     create_invitation,
@@ -20,6 +24,7 @@ from src.auth import (
     utcnow,
     verify_password,
 )
+from src.config import settings
 from src.db import SessionLocal
 from src.main import app
 from src.models import Invitation, LoginAttempt, Role, User, UserSession
@@ -606,3 +611,112 @@ def test_the_lock_lifts_after_the_window(client):
             attempt.attempted_at = long_ago
         db.commit()
     assert login(client, email).status_code == 200
+
+
+# --- the pepper ------------------------------------------------------------------------
+
+PEPPER = "test-pepper-" + "x" * 32
+
+
+@pytest.fixture
+def pepper(monkeypatch):
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", PEPPER)
+
+
+def stored_hash(email: str) -> str:
+    with SessionLocal() as db:
+        user = db.execute(select(User).where(User.email == email)).scalar_one()
+        return user.password_hash
+
+
+def test_a_peppered_hash_is_marked_and_verifiable(pepper):
+    hashed = hash_password(PASSWORD)
+    assert hashed.startswith(PEPPER_MARKER)
+    assert verify_password(hashed, PASSWORD)
+    assert not verify_password(hashed, "a different password!")
+
+
+def test_a_copied_database_alone_cannot_check_guesses(pepper):
+    stored = hash_password(PASSWORD).removeprefix(PEPPER_MARKER)
+    # Without the pepper, even the right password does not match the stored Argon2 hash.
+    with pytest.raises(VerifyMismatchError):
+        PasswordHasher().verify(stored, PASSWORD)
+
+
+def test_a_different_pepper_does_not_verify(pepper, monkeypatch):
+    hashed = hash_password(PASSWORD)
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", "another-pepper-" + "y" * 32)
+    assert not verify_password(hashed, PASSWORD)
+
+
+def test_a_peppered_hash_does_not_verify_without_the_pepper(pepper, monkeypatch):
+    hashed = hash_password(PASSWORD)
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", "")
+    assert not verify_password(hashed, PASSWORD)
+
+
+def test_a_garbage_peppered_hash_never_verifies(pepper):
+    assert not verify_password(PEPPER_MARKER + "not-a-hash", PASSWORD)
+
+
+def test_new_accounts_get_a_peppered_hash(pepper):
+    assert stored_hash(make_user()).startswith(PEPPER_MARKER)
+
+
+def test_an_old_hash_is_upgraded_on_the_next_sign_in(client, monkeypatch):
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", "")
+    email = make_user()  # made before the pepper existed
+    assert not stored_hash(email).startswith(PEPPER_MARKER)
+
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", PEPPER)
+    assert login(client, email).status_code == 200
+
+    upgraded = stored_hash(email)
+    assert upgraded.startswith(PEPPER_MARKER)
+    assert verify_password(upgraded, PASSWORD)
+    # Signing in again works, and the upgraded hash is left alone.
+    assert login(TestClient(app), email).status_code == 200
+    assert stored_hash(email) == upgraded
+
+
+def test_a_wrong_password_does_not_upgrade_the_hash(client, monkeypatch):
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", "")
+    email = make_user()
+    old = stored_hash(email)
+
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", PEPPER)
+    assert login(client, email, "not-the-password").status_code == 401
+    assert stored_hash(email) == old
+
+
+def test_an_inactive_account_is_not_upgraded(client, monkeypatch):
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", "")
+    email = make_user(active=False)
+    old = stored_hash(email)
+
+    monkeypatch.setattr(settings, "PASSWORD_PEPPER", PEPPER)
+    assert login(client, email).status_code == 401
+    assert stored_hash(email) == old
+
+
+def test_changing_the_pepper_changes_the_digest():
+    a = auth_module._peppered(PASSWORD, PEPPER.encode())
+    b = auth_module._peppered(PASSWORD, b"another-pepper-" + b"y" * 32)
+    assert a != b
+
+
+def test_session_and_csrf_cookies_are_secure_when_enabled(client, monkeypatch):
+    monkeypatch.setattr(auth_module, "COOKIE_SECURE", True)
+    cookies = login(client, make_user()).headers.get_list("set-cookie")
+    assert len(cookies) == 2
+    assert all("Secure" in cookie for cookie in cookies)
+
+
+def test_login_never_logs_the_password_or_pepper(client, pepper, caplog):
+    caplog.set_level(logging.DEBUG)
+    email = make_user()
+    login(client, email)
+    login(client, email, "a wrong password!!")
+    assert PASSWORD not in caplog.text
+    assert "a wrong password!!" not in caplog.text
+    assert PEPPER not in caplog.text

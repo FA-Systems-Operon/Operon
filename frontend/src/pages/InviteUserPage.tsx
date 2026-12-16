@@ -1,6 +1,6 @@
 import { useState, type SubmitEventHandler } from 'react'
 import './AuthPages.css'
-import { createInvite, inviteLink, type AuthUser, type Invite, isValidEmail } from '../auth'
+import { DEFAULT_INVITE_ROLE, ROLE_OPTIONS, createInvite, inviteLink, type AuthUser, type Invite, type Role, isValidEmail } from '../auth'
 
 type InviteUserPageProps = {
   user: AuthUser | null
@@ -10,6 +10,7 @@ type InviteUserPageProps = {
 // Everyone invited starts with the same default role; roles are changed later.
 export default function InviteUserPage({ user }: InviteUserPageProps) {
   const [email, setEmail] = useState('')
+  const [role, setRole] = useState<Role>(DEFAULT_INVITE_ROLE)
   const [invite, setInvite] = useState<Invite | null>(null)
   const [error, setError] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
@@ -27,7 +28,7 @@ export default function InviteUserPage({ user }: InviteUserPageProps) {
   async function create() {
     setSubmitting(true)
     try {
-      setInvite(await createInvite(email.trim()))
+      setInvite(await createInvite(email.trim(), role))
       setCopyMessage('')
     } catch (caught) {
       setInvite(null)
@@ -80,6 +81,21 @@ export default function InviteUserPage({ user }: InviteUserPageProps) {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
+        </div>
+        
+        <div className="auth-field">
+          <label htmlFor="invite-role">Role</label>
+          <select
+            id="invite-role"
+            value={role}
+            onChange={(event) => setRole(event.target.value as Role)}
+          >
+            {ROLE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {error && (

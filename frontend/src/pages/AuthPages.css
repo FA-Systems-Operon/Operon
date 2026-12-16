@@ -65,6 +65,20 @@
   outline-offset: 2px;
 }
 
+.auth-field select {
+  padding: 13px;
+  border: 1px solid #3a3d43;
+  border-radius: 8px;
+  background: #101114;
+  color: white;
+  font: inherit;
+}
+
+.auth-field select:focus {
+  outline: 2px solid #d9ff64;
+  outline-offset: 2px;
+}
+
 .auth-error {
   color: #ff8585;
   font-size: 14px;

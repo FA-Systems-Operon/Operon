@@ -3,6 +3,8 @@
 
 import os
 
+MIN_PEPPER_LENGTH = 32
+
 
 class Settings:
     """Application settings from environment variables."""
@@ -12,6 +14,16 @@ class Settings:
         # DEBUG, INFO, WARNING, ERROR or CRITICAL. Checked at startup.
         self.LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").strip().upper()
         self.DATABASE_URL = os.getenv("DATABASE_URL")
+        self.ENV = os.getenv("ENV", "development").strip().lower()
+        # Secret mixed into every password hash, so a copied database alone cannot be
+        # used to guess passwords. Optional in development, required in production.
+        # Losing it locks everyone out
+        self.PASSWORD_PEPPER = os.getenv("PASSWORD_PEPPER", "").strip()
+        if self.ENV == "production" and len(self.PASSWORD_PEPPER) < MIN_PEPPER_LENGTH:
+            raise RuntimeError(
+                f"PASSWORD_PEPPER must be set to at least {MIN_PEPPER_LENGTH} "
+                "characters in production"
+            )
         # Create missing tables at startup. compose.prod.yaml turns this off: there
         # the app's database role can't create tables, so run
         # python -m src.create_schema as operon_migrator instead.
