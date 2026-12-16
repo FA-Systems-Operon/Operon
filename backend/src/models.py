@@ -259,8 +259,9 @@ class ClientProfileVersion(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     status: Mapped[ReviewStatus] = _status_column()
-    # TODO: make approved_by a foreign key to users once authentication exists.
-    approved_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
     approved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -269,8 +270,9 @@ class ClientProfileVersion(Base):
     rejected_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # The signed-in user who rejected it (#62). Not a foreign key, like approved_by.
-    rejected_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    rejected_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
     profile: Mapped[ClientProfile] = relationship(back_populates="versions")
 
 
