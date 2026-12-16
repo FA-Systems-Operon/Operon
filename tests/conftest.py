@@ -209,12 +209,6 @@ def staff_client(sign_in, assign_all_clients):
 
 
 @pytest.fixture
-def staff_client(sign_in):
-    http, _ = sign_in(Role.STAFF)
-    return http
-
-
-@pytest.fixture
 def client_factory(db_session, client_assignees):
     """Create independent synthetic clients in the isolated test database."""
 

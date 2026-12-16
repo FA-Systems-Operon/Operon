@@ -1,6 +1,6 @@
+import logging
 import threading
 import uuid
-import logging
 from datetime import timedelta
 from typing import Annotated
 
@@ -697,6 +697,7 @@ def test_an_inactive_account_is_not_upgraded(client, monkeypatch):
     monkeypatch.setattr(settings, "PASSWORD_PEPPER", PEPPER)
     assert login(client, email).status_code == 401
     assert stored_hash(email) == old
+
 
 def test_changing_the_pepper_changes_the_digest():
     a = auth_module._peppered(PASSWORD, PEPPER.encode())

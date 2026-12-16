@@ -79,7 +79,7 @@ def _lock_and_check_inputs(
 
 @router.post("", response_model=ArtifactVersionOut, status_code=status.HTTP_201_CREATED)
 def create_artifact(
-    body: ArtifactCreate, db: DbSession, reviewer: ReviewerUser
+    body: ArtifactIn, db: DbSession, reviewer: ReviewerUser
 ) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
     ensure_client_access(db, reviewer, body.client_id)
@@ -111,7 +111,7 @@ def create_artifact(
 )
 def create_artifact_version(
     artifact_id: uuid.UUID,
-    body: ArtifactVersionCreate,
+    body: ArtifactVersionIn,
     db: DbSession,
     reviewer: ReviewerUser,
 ) -> ArtifactVersion:
