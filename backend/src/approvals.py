@@ -115,13 +115,20 @@ def check_approvable(
         raise ApprovalConflict(NOT_LATEST)
 
 
-def _check_artifact_inputs(db: Session, version: ArtifactVersion) -> None:
-    """Lock the input parents (as the artifact create routes do), then re-check."""
+def _lock_artifact_inputs(db: Session, version: ArtifactVersion) -> None:
+    """Lock the input parents (profile, then playbook), as the artifact create
+    routes do. This must happen before the artifact version row is locked:
+    profile and playbook approvals lock their parent and then the artifact
+    versions they mark stale, so the other order could deadlock."""
     pv = db.get(ClientProfileVersion, version.client_profile_version_id)
     db.get(ClientProfile, pv.client_profile_id, with_for_update=True)
     if version.playbook_version_id is not None:
         pbv = db.get(PlaybookVersion, version.playbook_version_id)
         db.get(Playbook, pbv.playbook_id, with_for_update=True)
+
+
+def _check_artifact_inputs(db: Session, version: ArtifactVersion) -> None:
+    """With the inputs locked, mark the version stale if they were superseded."""
     if is_artifact_stale(
         db, version.client_profile_version_id, version.playbook_version_id
     ):
@@ -172,17 +179,24 @@ def approve_version(
     Approval, staleness marking and the audit event share one transaction.
     """
     kind = _KINDS[model]
-    # Lock the parent first: it serialises approvals with new versions and with
-    # artifact creation, which take the same lock.
+    # Lock order, the same everywhere: artifact, client profile, playbook, then
+    # version rows. Locking the parent first serialises approvals with new
+    # versions and with artifact creation, which take the same lock.
     if db.get(kind.parent, parent_id, with_for_update=True) is None:
         raise LookupError(kind.parent_missing)
+    query = select(model).where(
+        model.id == version_id,
+        getattr(model, kind.parent_column) == parent_id,
+    )
+    if model is ArtifactVersion:
+        # Read the pinned inputs without a row lock (they never change), and
+        # lock their parents before the version row.
+        pinned = db.scalar(query)
+        if pinned is None:
+            raise LookupError(kind.version_missing)
+        _lock_artifact_inputs(db, pinned)
     version = db.scalar(
-        select(model)
-        .where(
-            model.id == version_id,
-            getattr(model, kind.parent_column) == parent_id,
-        )
-        .with_for_update()
+        query.with_for_update().execution_options(populate_existing=True)
     )
     if version is None:
         raise LookupError(kind.version_missing)

@@ -7,21 +7,28 @@ all call src.approvals.approve_version, so each status rule is checked on each
 route here, with the approver always taken from the session.
 """
 
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 
-from src.approvals import ALREADY_APPROVED, NOT_LATEST, STALE_INPUTS
+from src.approvals import ALREADY_APPROVED, NOT_LATEST, STALE_INPUTS, approve_version
 from src.auth import current_user
+from src.db import SessionLocal
 from src.main import app
 from src.models import (
     Artifact,
     ArtifactVersion,
     AuditEvent,
+    ClientProfile,
     ClientProfileVersion,
+    Playbook,
     PlaybookVersion,
     ReviewStatus,
     Role,
@@ -259,3 +266,85 @@ def test_stale_inputs_mark_the_artifact_stale_and_409(db_session, target):
     assert t.version.status == ReviewStatus.STALE
     assert t.version.approved_at is None
     assert approve_events(db_session) == []
+
+
+# --- lock order (review on #316) -------------------------------------------------
+
+
+def _wait_for_a_lock_wait(db, timeout=5.0):
+    """Wait until some session in this database is blocked on a row lock."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        waiting = db.scalar(
+            text(
+                "SELECT count(*) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+            )
+        )
+        if waiting:
+            return
+        time.sleep(0.05)
+    raise AssertionError("the approval never waited for the input lock")
+
+
+@pytest.mark.parametrize("held", [ClientProfile, Playbook])
+def test_artifact_approval_locks_its_inputs_before_the_version_row(
+    db_session, reviewer, profile_factory, playbook_factory, held
+):
+    """Profile and playbook approvals lock their parent, then the artifact
+    versions they mark stale. Artifact approval must take the input locks before
+    the version row, or the two can deadlock."""
+    profile_version = profile_factory(approved=True, data=dict(DRAFT))
+    playbook_version = playbook_factory(approved=True, data={"rule": "x"})
+    artifact = Artifact(client_id=profile_version.profile.client_id, kind="brief")
+    db_session.add(artifact)
+    db_session.flush()
+    version = ArtifactVersion(
+        artifact_id=artifact.id,
+        version_number=1,
+        data={"headline": "hello"},
+        client_profile_version_id=profile_version.id,
+        playbook_version_id=playbook_version.id,
+    )
+    db_session.add(version)
+    db_session.commit()
+    held_id = (
+        profile_version.client_profile_id
+        if held is ClientProfile
+        else playbook_version.playbook_id
+    )
+    artifact_id, version_id = artifact.id, version.id
+    approver = SimpleNamespace(id=reviewer[1].id)
+
+    def approve():
+        with SessionLocal() as db:
+            db.execute(text("SET LOCAL lock_timeout = '10s'"))
+            approve_version(db, ArtifactVersion, artifact_id, version_id, approver)
+            db.commit()
+
+    # A profile or playbook approval in progress: it holds its parent lock.
+    with SessionLocal() as other_approval, SessionLocal() as probe:
+        other_approval.get(held, held_id, with_for_update=True)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            approving = pool.submit(approve)
+            _wait_for_a_lock_wait(probe)
+            try:
+                # Its next step is locking the artifact versions it marks stale.
+                # That row must still be free while the artifact approval waits.
+                probe.execute(text("SET LOCAL lock_timeout = '1s'"))
+                probe.scalar(
+                    select(ArtifactVersion.id)
+                    .where(ArtifactVersion.id == version_id)
+                    .with_for_update(nowait=True)
+                )
+            except OperationalError:
+                pytest.fail("artifact approval locked the version row first")
+            finally:
+                probe.rollback()
+                other_approval.rollback()
+            approving.result(timeout=10)
+
+    db_session.expire_all()
+    approved = db_session.get(ArtifactVersion, version_id)
+    assert approved.status == ReviewStatus.APPROVED
+    assert approved.approved_by == reviewer[1].id
