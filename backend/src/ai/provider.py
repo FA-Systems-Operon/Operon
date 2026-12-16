@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """The provider interface, its response type and errors, and get_provider()."""
 
 from dataclasses import dataclass

@@ -271,18 +271,18 @@ def sample_profile():
     }
 
 
-def _approval_fields() -> dict:
+def _approval_fields(user_id: uuid.UUID | None = None) -> dict:
     """Columns that make a version count as approved. Only for arranging test state;
     the code under test approves through the /approve endpoints."""
     return {
         "status": ReviewStatus.APPROVED,
-        "approved_by": uuid.uuid4(),
+        "approved_by": user_id or uuid.uuid4(),
         "approved_at": datetime.now(UTC),
     }
 
 
 @pytest.fixture
-def profile_factory(db_session, demo_client):
+def profile_factory(db_session, demo_client, signed_in_user):
     """Create a ClientProfile with its version 1; returns that ClientProfileVersion.
 
     approved=True pre-approves v1 (skipping the endpoint), so tests can start from
@@ -298,7 +298,7 @@ def profile_factory(db_session, demo_client):
             client_profile_id=profile.id,
             version_number=1,
             data=data or {},
-            **(_approval_fields() if approved else {}),
+            **(_approval_fields(signed_in_user.id) if approved else {}),
         )
         db_session.add(version)
         db_session.commit()

@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Provider adapter tests. Ollama is faked with httpx.MockTransport; CI has no model."""
 
 import json

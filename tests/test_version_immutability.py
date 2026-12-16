@@ -55,12 +55,20 @@ def test_playbook_version_data_cannot_change(db_session, playbook_factory):
     db_session.rollback()
 
 
-def test_review_fields_can_change(db_session, profile_version):
+@pytest.mark.parametrize("column", ["approved_by", "rejected_by"])
+def test_profile_review_requires_existing_user(db_session, profile_version, column):
+    setattr(profile_version, column, uuid.uuid4())
+    with pytest.raises(IntegrityError) as error:
+        db_session.commit()
+    assert error.value.orig.sqlstate == "23503"
+
+
+def test_review_fields_can_change(db_session, profile_version, signed_in_user):
     """status/approved_* are review metadata, not snapshot content."""
     profile_version.status = ReviewStatus.IN_REVIEW
     db_session.commit()
     profile_version.status = ReviewStatus.APPROVED
-    profile_version.approved_by = uuid.uuid4()
+    profile_version.approved_by = signed_in_user.id
     profile_version.approved_at = datetime.now(UTC)
     db_session.commit()
     db_session.refresh(profile_version)

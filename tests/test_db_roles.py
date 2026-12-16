@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Production database roles (#214).
 
 Runs src.db_roles against its own scratch database with the real tables, then

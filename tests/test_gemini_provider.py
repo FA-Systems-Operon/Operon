@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Gemini adapter for the hosting spike (#221). The API is faked with httpx.MockTransport."""
 
 import json

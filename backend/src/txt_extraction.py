@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Decode plain-text document bytes into normalized text."""
 
 from src.text_decoding import decode_text

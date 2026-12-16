@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Task #37: jobs are saved as pending before they run, survive a crash, and
 are retried. The model is faked, so no Ollama is needed.
 

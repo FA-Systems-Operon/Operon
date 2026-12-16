@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 /// <reference types="vite/client" />
 
 // Feature flags (see features.ts). Vite passes them to the app as text.

@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Start and check onboarding-agent drafts for a client (#36).
 
 The upload page uploads the transcript and the intake answers one after the
