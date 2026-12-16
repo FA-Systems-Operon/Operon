@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Exercise migration 014 on copies of synthetic test rows."""
 
 import uuid

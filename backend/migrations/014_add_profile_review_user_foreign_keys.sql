@@ -1,4 +1,5 @@
--- Apply after 007 with psql -v ON_ERROR_STOP=1. Fresh databases use create_all.
+-- Apply after 013 once the users table exists. Run with psql -v ON_ERROR_STOP=1.
+-- Fresh databases use create_all.
 DO $$
 DECLARE
     orphans text;
