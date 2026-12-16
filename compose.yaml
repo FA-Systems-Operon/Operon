@@ -26,6 +26,13 @@ services:
       # Raise both on a CPU-only machine (see "Model choice" in backend/README.md).
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-120}
       JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-600}
+      # Usage limits (#222); 0 turns one off. See "Token and cost limits" in backend/README.md.
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-8000}
+      AI_RUN_MAX_TOKENS: ${AI_RUN_MAX_TOKENS:-20000}
+      AI_MONTHLY_MAX_TOKENS: ${AI_MONTHLY_MAX_TOKENS:-0}
+      AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-0}
+      AI_PRICE_INPUT_PER_MTOK_USD: ${AI_PRICE_INPUT_PER_MTOK_USD:-0}
+      AI_PRICE_OUTPUT_PER_MTOK_USD: ${AI_PRICE_OUTPUT_PER_MTOK_USD:-0}
       STORAGE_DIR: /code/storage
       MAX_UPLOAD_BYTES: "20971520"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

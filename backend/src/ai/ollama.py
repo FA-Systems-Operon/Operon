@@ -11,6 +11,8 @@ from src.ai.provider import (
     ProviderResponseError,
     ProviderTimeout,
     ProviderUnavailable,
+    UsageLimitExceeded,
+    output_cut_off,
 )
 
 # Shared by every provider built without its own client, so building one per
@@ -31,10 +33,13 @@ class OllamaProvider:
         model: str,
         timeout: float = 120,
         client: httpx.Client | None = None,
+        max_output_tokens: int | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
+        # Most tokens one reply may produce (AI_MAX_OUTPUT_TOKENS, #222); None or 0: no cap.
+        self.max_output_tokens = max_output_tokens
         # Tests pass a client backed by httpx.MockTransport instead of the network.
         self.client = client or _default_client
 
@@ -53,6 +58,8 @@ class OllamaProvider:
             # Fixed temperature and seed keep runs reproducible (US 2.1 risk section).
             "options": {"temperature": 0, "seed": 42},
         }
+        if self.max_output_tokens:
+            payload["options"]["num_predict"] = self.max_output_tokens
         if system is not None:
             payload["system"] = system
         if output_schema is not None:
@@ -82,7 +89,7 @@ class OllamaProvider:
             len(prompt),
             len(text),
         )
-        return ModelResponse(
+        response = ModelResponse(
             text=text,
             provider=self.name,
             model=self.model,
@@ -90,6 +97,12 @@ class OllamaProvider:
             prompt_tokens=_token_count(body.get("prompt_eval_count")),
             output_tokens=_token_count(body.get("eval_count")),
         )
+        # Stopped by num_predict: the reply is cut off, so it can't be a valid draft.
+        if self.max_output_tokens and body.get("done_reason") == "length":
+            raise UsageLimitExceeded(
+                output_cut_off(self.max_output_tokens), response=response
+            )
+        return response
 
     def list_models(self, *, timeout: float | None = None) -> list[str]:
         """Names of the models pulled on this server (GET /api/tags)."""

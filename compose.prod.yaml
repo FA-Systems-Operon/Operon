@@ -77,6 +77,14 @@ services:
       MAX_CONCURRENT_JOBS: "5"
       JOB_TIMEOUT_SECONDS: "600"
       JOB_RETRY_ATTEMPTS: "3"
+
+      # Usage limits (#222). Set the monthly ones before going live.
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-8000}
+      AI_RUN_MAX_TOKENS: ${AI_RUN_MAX_TOKENS:-20000}
+      AI_MONTHLY_MAX_TOKENS: ${AI_MONTHLY_MAX_TOKENS:-0}
+      AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-0}
+      AI_PRICE_INPUT_PER_MTOK_USD: ${AI_PRICE_INPUT_PER_MTOK_USD:-0}
+      AI_PRICE_OUTPUT_PER_MTOK_USD: ${AI_PRICE_OUTPUT_PER_MTOK_USD:-0}
       
     extra_hosts:
       - "host.docker.internal:host-gateway"

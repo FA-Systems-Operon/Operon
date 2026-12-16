@@ -21,6 +21,8 @@ from src.ai.provider import (
     ProviderResponseError,
     ProviderTimeout,
     ProviderUnavailable,
+    UsageLimitExceeded,
+    output_cut_off,
 )
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -42,12 +44,15 @@ class GeminiProvider:
         timeout: float = 120,
         base_url: str = DEFAULT_BASE_URL,
         client: httpx.Client | None = None,
+        max_output_tokens: int | None = None,
     ):
         self._api_key = api_key
         self.model = model
         self.timeout = timeout
         self.base_url = base_url.rstrip("/")
         self.client = client or _default_client
+        # Most tokens one reply may produce, thinking included (#222).
+        self.max_output_tokens = max_output_tokens
 
     def generate(
         self,
@@ -58,6 +63,8 @@ class GeminiProvider:
         output_schema: dict | None = None,
     ) -> ModelResponse:
         config: dict = {"temperature": 0, "seed": 42}
+        if self.max_output_tokens:
+            config["maxOutputTokens"] = self.max_output_tokens
         if output_schema is not None:
             config["responseFormat"] = {
                 "text": {
@@ -78,14 +85,25 @@ class GeminiProvider:
         body = self._post(f"/models/{self.model}:generateContent", payload)
         duration_ms = round((time.perf_counter() - start) * 1000)
 
-        text = _reply_text(body)
+        cut_off = bool(self.max_output_tokens) and _finish_reason(body) == "MAX_TOKENS"
+        text, no_text = "", None
+        # A cut-off reply may have no text at all, if thinking used up the cap.
+        if not cut_off:
+            try:
+                text = _reply_text(body)
+            except ProviderResponseError as error:
+                no_text = error  # raised below, once its tokens are known
         usage = body.get("usageMetadata") if isinstance(body, dict) else None
         usage = usage if isinstance(usage, dict) else {}
         output = _count(usage.get("candidatesTokenCount"))
         thoughts = _count(usage.get("thoughtsTokenCount"))
         # Thinking tokens are billed as output, so they count towards output here.
-        if output is not None and thoughts is not None:
-            output += thoughts
+        if thoughts is not None:
+            output = (output or 0) + thoughts
+        prompt_tokens = _count(usage.get("promptTokenCount"))
+        # Gemini leaves the output counts out when it blocks a reply: none were used.
+        if no_text is not None and output is None and prompt_tokens is not None:
+            output = 0
         log.debug(
             "Gemini %s replied in %d ms (prompt %d chars, reply %d chars)",
             self.model,
@@ -93,14 +111,24 @@ class GeminiProvider:
             len(prompt),
             len(text),
         )
-        return ModelResponse(
+        response = ModelResponse(
             text=text,
             provider=self.name,
             model=self.model,
             duration_ms=duration_ms,
-            prompt_tokens=_count(usage.get("promptTokenCount")),
+            prompt_tokens=prompt_tokens,
             output_tokens=output,
         )
+        if no_text is not None:
+            # Blocked (e.g. SAFETY) or empty, but the prompt was still paid for.
+            if prompt_tokens is not None:
+                no_text.response = response
+            raise no_text
+        if cut_off:
+            raise UsageLimitExceeded(
+                output_cut_off(self.max_output_tokens), response=response
+            )
+        return response
 
     def _post(self, path: str, payload: dict):
         try:
@@ -159,6 +187,13 @@ def gemini_schema(schema: dict) -> dict:
         }
 
     return resolve(copy.deepcopy(schema), ())
+
+
+def _finish_reason(body) -> str | None:
+    try:
+        return body["candidates"][0].get("finishReason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
 
 
 def _reply_text(body) -> str:

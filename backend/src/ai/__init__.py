@@ -9,6 +9,7 @@ from src.ai.provider import (
     ProviderResponseError,
     ProviderTimeout,
     ProviderUnavailable,
+    UsageLimitExceeded,
     get_provider,
 )
 
@@ -20,5 +21,6 @@ __all__ = [
     "ProviderResponseError",
     "ProviderTimeout",
     "ProviderUnavailable",
+    "UsageLimitExceeded",
     "get_provider",
 ]

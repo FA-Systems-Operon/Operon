@@ -560,6 +560,53 @@ docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d 
   < backend/migrations/013_add_onboarding_job_run_fields.sql
 ```
 
+## Token and cost limits (#222)
+
+Limits that stop a bug or misuse from running up a bill. All come from
+settings (`.env`, passed through `compose.yaml`); `0` turns a limit off.
+
+| Setting | Default | What it stops |
+| --- | --- | --- |
+| `AI_MAX_OUTPUT_TOKENS` | 8000 | One model reply that keeps generating. Sent to the model (Ollama `num_predict`, Gemini `maxOutputTokens`); a reply cut off by it fails the run. |
+| `AI_RUN_MAX_TOKENS` | 20000 | One draft (both model calls together) going over this many tokens. Checked after every call, and before each one using an estimate of the prompt (5 characters per token), so an oversized document is never sent. |
+| `AI_MONTHLY_MAX_TOKENS` | 0 (off) | New drafts once this month's runs have used this many tokens. |
+| `AI_MONTHLY_BUDGET_USD` | 0 (off) | New drafts once this month's estimated cost reaches this amount. Needs both prices below; the API refuses to start without them. |
+| `AI_PRICE_INPUT_PER_MTOK_USD`, `AI_PRICE_OUTPUT_PER_MTOK_USD` | 0 | The model's price per million tokens, used to estimate each run's cost. |
+
+A draft normally uses about 2,000 to 7,000 tokens, so the per-reply and
+per-draft defaults only stop runaways. The monthly limits are off by default
+because a local model costs nothing per token; set them before using a paid
+model.
+
+**When a limit is hit**, the job fails right away with a reason staff see on
+the draft progress page (which limit, and the setting an admin can raise). It is
+not retried, and no draft is saved.
+
+**Run records.** Every attempt that called the model adds a row to
+`onboarding_job_runs` (tokens, calls, time, model, prompt version and estimated
+cost), whether it succeeded, failed or will be retried. The job row only keeps
+its latest attempt (#161), so the monthly limits add up these rows instead.
+Months are calendar months in UTC.
+
+**Limits of the limits:**
+- A reply without token counts can't be counted (it is logged). Ollama and
+  Gemini both report counts, and replies that can't be used (cut off, blocked or
+  empty) are counted too.
+- A call that times out or fails with an error reports no tokens, so it isn't
+  counted.
+- The monthly check runs before each draft, so one draft can go past the
+  monthly limit by up to about `AI_RUN_MAX_TOKENS` plus its last reply.
+- An attempt that crashes mid-call (server restart) leaves no run record.
+
+For an existing database, apply `backend/migrations/015_add_onboarding_job_runs.sql`
+after 014. It also copies the latest attempt of each existing job into the new
+table, so this month's earlier drafts count.
+
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/migrations/015_add_onboarding_job_runs.sql
+```
+
 
 ## Missing onboarding information and potential conflicts (#43)
 
