@@ -18,7 +18,7 @@ test.each(cases)('$id: a saved draft displays the expected missing and conflicti
 
   const missingFields: string[] = example.expected.missing_fields
   const conflictFields: string[] = example.expected.conflict_fields
-  for (const { key, label } of ONBOARDING_FIELDS) {
+  for (const { key, label } of [{ key: 'name', label: 'Name' }, ...ONBOARDING_FIELDS]) {
     const row = within(screen.getByText(label, { selector: 'dt' }).parentElement!)
     const missing = row.queryByText('Missing information:')
     expect(missing !== null).toBe(missingFields.includes(key))

@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Start and check onboarding-agent drafts for a client (#36).
 
 The upload page uploads the transcript and the intake answers one after the
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
 from src.auth import StaffUser
+from src.client_scope import ensure_client_access
 from src.db import get_db
 from src.models import (
     Client,
@@ -23,7 +25,7 @@ from src.models import (
     OnboardingJob,
     SourceDocument,
 )
-from src.onboarding_jobs import run_onboarding_job
+from src.onboarding_jobs import run_fields, run_onboarding_job
 from src.schemas import OnboardingJobIn, OnboardingJobOut
 from src.storage import DocumentStorage, get_storage
 
@@ -51,6 +53,7 @@ def start_onboarding_job(
     the existing job with 200 instead of starting a second draft; a job that
     failed is queued again.
     """
+    ensure_client_access(db, actor, client_id)
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     for document_id, kind in (
@@ -121,6 +124,7 @@ def get_onboarding_job(
     client_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, staff: StaffUser
 ) -> OnboardingJob:
     """Return one of this client's onboarding jobs."""
+    ensure_client_access(db, staff, client_id, "Onboarding job not found")
     job = db.scalar(
         select(OnboardingJob).where(
             OnboardingJob.id == job_id, OnboardingJob.client_id == client_id
@@ -151,3 +155,5 @@ def _requeue(job: OnboardingJob) -> None:
     job.next_attempt_at = None
     job.started_at = None
     job.finished_at = None
+    for name, value in run_fields(None).items():
+        setattr(job, name, value)

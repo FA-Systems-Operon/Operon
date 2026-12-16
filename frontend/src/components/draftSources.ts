@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 // Mirrors SourceLinkedProfile in backend/src/ai/source_prompt.py (#39/#40).
 export type SourceReference = {
   field: string
@@ -176,13 +177,15 @@ export function reviewRows(input: Partial<SourceLinkedDraft>): {
   // Older drafts were never checked, so nothing is reported missing for them.
   if (draft.assessment?.rules_version === 1) {
     for (const key of draft.assessment.missing_fields) {
-      if (!ONBOARDING_FIELDS.some((field) => field.key === key)) {
+      if (key !== 'name' && !ONBOARDING_FIELDS.some((field) => field.key === key)) {
         unsupported = true
       } else if (!byKey.has(key)) {
         addRow(key, 'Not mentioned', 'missing')
       }
     }
   }
+
+  if (!byKey.has('name')) addRow('name', 'Not mentioned', null)
 
   // A group-level row ("goals") comes before its items; the stable sort keeps item order.
   const rank = (key: string) =>
@@ -194,7 +197,7 @@ export function reviewRows(input: Partial<SourceLinkedDraft>): {
 /** Editing adds absent scalars without changing the reusable read-only renderer. */
 export function editableReviewRows(input: Partial<SourceLinkedDraft>) {
   const result = reviewRows(input)
-  for (const { key, label } of [{ key: 'name', label: 'Name' }, ...ONBOARDING_FIELDS]) {
+  for (const { key, label } of ONBOARDING_FIELDS) {
     if (!result.rows.some((row) => row.key === key)) {
       result.rows.push({ key, label, value: 'Not mentioned', references: [], flag: null, conflicts: [] })
     }

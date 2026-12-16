@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MandatoryField = Literal[
+    "name",
     "business_number",
     "website",
     "domain_platform",
@@ -16,6 +17,7 @@ MandatoryField = Literal[
     "business_address",
 ]
 MANDATORY_FIELDS: tuple[MandatoryField, ...] = (
+    "name",
     "business_number",
     "website",
     "domain_platform",
@@ -26,7 +28,7 @@ MANDATORY_FIELDS: tuple[MandatoryField, ...] = (
     "email",
     "business_address",
 )
-SCALAR_FIELDS = ("name", *MANDATORY_FIELDS)
+SCALAR_FIELDS = MANDATORY_FIELDS
 _ITEM_PATH = r"(needs|goals)/(0|[1-9][0-9]*)"
 REFERENCE_FIELD_PATTERN = r"^(" + "|".join(SCALAR_FIELDS) + "|" + _ITEM_PATH + r")$"
 FIELD_PATTERN = r"^(" + "|".join(SCALAR_FIELDS) + r"|needs|goals|" + _ITEM_PATH + r")$"

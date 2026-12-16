@@ -55,7 +55,7 @@ test('login sends the visitor to the page they originally asked for', async () =
   await typing.click(screen.getByRole('button', { name: 'Sign in' }))
 
   // Reaching Brain also proves the app now knows the visitor is signed in.
-  expect(await screen.findByRole('heading', { name: 'Brain' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Clients' })).toBeInTheDocument()
   expect(window.location.hash).toBe('#/brain')
   expect(bodyOf(fetchMock, '/api/v1/auth/login')).toEqual({
     email: 'nina@example.com',

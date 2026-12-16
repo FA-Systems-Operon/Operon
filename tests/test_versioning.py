@@ -7,9 +7,9 @@ from src.models import (
     Playbook,
     PlaybookVersion,
 )
-from src.versioning import next_client_profile_version, next_playbook_version
+from src.versioning import next_version
 
-# --- next_client_profile_version ---
+# --- ClientProfileVersion ---
 
 
 def test_next_client_profile_version_no_existing(db_session):
@@ -21,7 +21,7 @@ def test_next_client_profile_version_no_existing(db_session):
     db_session.add(profile)
     db_session.flush()
 
-    assert next_client_profile_version(db_session, profile.id) == 1
+    assert next_version(db_session, ClientProfileVersion, profile.id) == 1
 
 
 def test_next_client_profile_version_with_existing(db_session):
@@ -41,7 +41,7 @@ def test_next_client_profile_version_with_existing(db_session):
     )
     db_session.commit()
 
-    assert next_client_profile_version(db_session, profile.id) == 3
+    assert next_version(db_session, ClientProfileVersion, profile.id) == 3
 
 
 def test_next_client_profile_version_isolated_per_profile(db_session):
@@ -63,10 +63,10 @@ def test_next_client_profile_version_isolated_per_profile(db_session):
     db_session.commit()
 
     # profile_b has no versions yet — should start at 1 regardless of profile_a
-    assert next_client_profile_version(db_session, profile_b.id) == 1
+    assert next_version(db_session, ClientProfileVersion, profile_b.id) == 1
 
 
-# --- next_playbook_version ---
+# --- PlaybookVersion ---
 
 
 def test_next_playbook_version_no_existing(db_session):
@@ -74,7 +74,7 @@ def test_next_playbook_version_no_existing(db_session):
     db_session.add(playbook)
     db_session.flush()
 
-    assert next_playbook_version(db_session, playbook.id) == 1
+    assert next_version(db_session, PlaybookVersion, playbook.id) == 1
 
 
 def test_next_playbook_version_with_existing(db_session):
@@ -86,7 +86,7 @@ def test_next_playbook_version_with_existing(db_session):
     db_session.add(PlaybookVersion(playbook_id=playbook.id, version_number=2, data={}))
     db_session.commit()
 
-    assert next_playbook_version(db_session, playbook.id) == 3
+    assert next_version(db_session, PlaybookVersion, playbook.id) == 3
 
 
 def test_next_playbook_version_isolated_per_playbook(db_session):
@@ -100,4 +100,4 @@ def test_next_playbook_version_isolated_per_playbook(db_session):
     )
     db_session.commit()
 
-    assert next_playbook_version(db_session, playbook_b.id) == 1
+    assert next_version(db_session, PlaybookVersion, playbook_b.id) == 1

@@ -1,4 +1,5 @@
-import { getCsrfToken } from './auth'
+// AI contribution: 50% or more
+import { getCsrfToken, type AuthUser } from './auth'
 import type { SourceLinkedDraft } from './components/draftSources'
 
 export type Client = {
@@ -110,6 +111,54 @@ export async function listClients(): Promise<Client[]> {
   if (!response.ok) {
     throw new ApiError(response.status, await readDetail(response))
   }
+  return response.json()
+}
+
+// Retrieve a specific client by ID.
+export async function getClient(clientId: string): Promise<Client> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readDetail(response))
+  }
+
+  return response.json()
+}
+
+// Retrieve the source documents belonging to a client.
+export async function listClientDocuments(
+  clientId: string,
+): Promise<SourceDocument[]> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}/documents`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readDetail(response))
+  }
+
+  return response.json()
+}
+
+// Retrieve the version history of a client profile.
+
+
+export async function listClientProfileVersions(
+  clientId: string,
+): Promise<ProfileVersion[]> {
+  const response = await fetch(
+    `/api/v1/clients/${encodeURIComponent(clientId)}/profile-versions`,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await readDetail(response),
+    )
+  }
+
   return response.json()
 }
 
@@ -266,4 +315,55 @@ export async function listAuditEvents(cursor?: string | null): Promise<AuditEven
     throw new ApiError(response.status, await readDetail(response))
   }
   return response.json()
+}
+
+// ---- Client access (#227). Admins only; the API refuses everyone else (#148). ----
+
+// User and client IDs are UUIDs. Checking that before building the URL means a value
+// from the page (a picker, a link) can only ever name one user or client, never another
+// path such as "..", which encodeURIComponent leaves alone (SonarCloud S8476).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function checkedId(id: string): string {
+  if (!UUID.test(id)) throw new Error('Not a valid ID.')
+  return id
+}
+
+function userClientsUrl(userId: string, clientId?: string): string {
+  const base = `/api/v1/users/${checkedId(userId)}/clients`
+  return clientId === undefined ? base : `${base}/${checkedId(clientId)}`
+}
+
+// Every user, by email, for the admin's client access screen.
+export async function listAccessUsers(): Promise<AuthUser[]> {
+  const response = await fetch('/api/v1/users')
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return response.json()
+}
+
+// The clients this user has been given, by name. Empty when none.
+export async function listUserClients(userId: string): Promise<Client[]> {
+  const response = await fetch(userClientsUrl(userId))
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return response.json()
+}
+
+// Granting twice is harmless: the API keeps the one assignment and audits it once.
+export async function grantClientAccess(userId: string, clientId: string): Promise<void> {
+  const response = await fetch(userClientsUrl(userId, clientId), {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'X-CSRF-Token': getCsrfToken() },
+  })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+}
+
+// Revoking twice is harmless too.
+export async function revokeClientAccess(userId: string, clientId: string): Promise<void> {
+  const response = await fetch(userClientsUrl(userId, clientId), {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { 'X-CSRF-Token': getCsrfToken() },
+  })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
 }

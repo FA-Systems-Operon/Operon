@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Synthetic document samples shared by Brain tests; no application imports."""
 
 from io import BytesIO

@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Task #36: once a client's transcript and intake answers are both uploaded,
 one background job runs the onboarding agent on exactly those two files.
 

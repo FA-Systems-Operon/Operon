@@ -7,6 +7,11 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, aliased
 
 from src.auth import ReviewerUser
+from src.client_scope import (
+    client_filter,
+    ensure_artifact_access,
+    ensure_client_access,
+)
 from src.db import get_db
 from src.models import (
     Artifact,
@@ -20,16 +25,12 @@ from src.models import (
 )
 from src.schemas import (
     ApproveIn,
-    ArtifactCreate,
-    ArtifactVersionCreate,
+    ArtifactIn,
+    ArtifactVersionIn,
     ArtifactVersionOut,
 )
 from src.staleness import _mark, is_artifact_stale
-from src.versioning import (
-    get_latest_approved_client_profile_version,
-    get_latest_approved_playbook_version,
-    next_artifact_version,
-)
+from src.versioning import get_latest_approved, next_version
 
 router = APIRouter(prefix="/api/v1/artifacts", tags=["artifacts"])
 
@@ -52,7 +53,7 @@ def _lock_and_check_inputs(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile version not found")
     if pv.approved_at is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Profile version is not approved")
-    latest = get_latest_approved_client_profile_version(db, profile.id)
+    latest = get_latest_approved(db, ClientProfileVersion, profile.id)
     if latest is None or latest.id != pv.id:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -68,7 +69,7 @@ def _lock_and_check_inputs(
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Playbook version is not approved"
             )
-        latest_pb = get_latest_approved_playbook_version(db, pbv.playbook_id)
+        latest_pb = get_latest_approved(db, PlaybookVersion, pbv.playbook_id)
         if latest_pb is None or latest_pb.id != pbv.id:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -81,6 +82,7 @@ def create_artifact(
     body: ArtifactCreate, db: DbSession, reviewer: ReviewerUser
 ) -> ArtifactVersion:
     """Create an artifact and its first draft version, pinned to approved inputs."""
+    ensure_client_access(db, reviewer, body.client_id)
     if db.get(Client, body.client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     _lock_and_check_inputs(
@@ -114,6 +116,7 @@ def create_artifact_version(
     reviewer: ReviewerUser,
 ) -> ArtifactVersion:
     """Regenerate/edit an artifact as a NEW version (how a stale one is re-reviewed)."""
+    ensure_artifact_access(db, reviewer, artifact_id)
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
     if artifact is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Artifact not found")
@@ -122,7 +125,7 @@ def create_artifact_version(
     )
     version = ArtifactVersion(
         artifact_id=artifact_id,
-        version_number=next_artifact_version(db, artifact_id),
+        version_number=next_version(db, ArtifactVersion, artifact_id),
         data=body.data,
         client_profile_version_id=body.client_profile_version_id,
         playbook_version_id=body.playbook_version_id,
@@ -141,7 +144,8 @@ def list_stale_artifacts(
     """Stale versions awaiting re-review.
 
     A stale version is hidden once a newer version of the same artifact exists
-    (it has been picked up); it stays in the full history either way.
+    (it has been picked up); it stays in the full history either way. Only the
+    reviewer's clients are listed.
     """
     newer = aliased(ArtifactVersion)
     query = (
@@ -149,6 +153,7 @@ def list_stale_artifacts(
         .join(Artifact, Artifact.id == ArtifactVersion.artifact_id)
         .where(
             ArtifactVersion.status == ReviewStatus.STALE,
+            client_filter(reviewer, Artifact.client_id),
             ~exists().where(
                 newer.artifact_id == ArtifactVersion.artifact_id,
                 newer.version_number > ArtifactVersion.version_number,
@@ -166,6 +171,7 @@ def list_artifact_versions(
     artifact_id: uuid.UUID, db: DbSession, reviewer: ReviewerUser
 ) -> list[ArtifactVersion]:
     """Full history, oldest first, including stale and rejected versions."""
+    ensure_artifact_access(db, reviewer, artifact_id)
     if db.get(Artifact, artifact_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Artifact not found")
     return list(
@@ -188,6 +194,7 @@ def approve_artifact_version(
     reviewer: ReviewerUser,
 ) -> ArtifactVersion:
     """Approve an artifact version, but only if its inputs are still current."""
+    ensure_artifact_access(db, reviewer, artifact_id, "Artifact version not found")
     artifact = db.get(Artifact, artifact_id, with_for_update=True)
     version = db.get(ArtifactVersion, version_id)
     if artifact is None or version is None or version.artifact_id != artifact_id:

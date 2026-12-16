@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -71,7 +72,10 @@ test('only the page of a flag that is off is hidden', () => {
   expect(isHiddenPage('/sources/new')).toBe(false)
 })
 
-test('with both flags off the menu has only Command and Reviews', async () => {
+test('with both flags off a reviewer still sees Command and Reviews', async () => {
+  vi.mocked(fetch).mockImplementation(input =>
+    jsonResponse(String(input) === '/api/v1/me' ? { ...mockUser, role: 'reviewer' } : []),
+  )
   openAt('#/')
   const nav = await menu()
 

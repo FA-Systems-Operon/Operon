@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { expect, test } from 'vitest'
 import { addSourcesHref, draftProgressHref, parseHash, reviewDraftHref } from './router'
 

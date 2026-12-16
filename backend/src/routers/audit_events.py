@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import case, func, select, tuple_
 
 from src.auth import DbSession, require_role
+from src.client_scope import client_filter
 from src.models import (
     AuditEvent,
     Client,
@@ -53,7 +54,7 @@ def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
 @router.get("", response_model=AuditEventPageOut)
 def list_audit_events(
     db: DbSession,
-    _admin: AdminUser,
+    admin: AdminUser,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
     cursor: str | None = None,
 ) -> AuditEventPageOut:
@@ -114,6 +115,9 @@ def list_audit_events(
             ClientProfileVersion,
             ClientProfileVersion.id == AuditEvent.version_id,
         )
+        # Admin-only today, so this keeps every row. It is the shared client check
+        # (#149), so the log stays client-scoped if another role is ever allowed.
+        .where(client_filter(admin, client_id))
         .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
         # One extra row tells us whether another page exists.
         .limit(limit + 1)

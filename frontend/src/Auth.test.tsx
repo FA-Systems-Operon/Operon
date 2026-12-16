@@ -74,7 +74,7 @@ test('shows protected pages for authenticated users', async () => {
   render(<App />)
 
   expect(
-    await screen.findByRole('heading', { name: 'Brain' }),
+    await screen.findByRole('heading', { name: 'Clients' }),
   ).toBeInTheDocument()
 })
 

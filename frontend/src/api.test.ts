@@ -1,3 +1,4 @@
+// AI contribution: 50% or more
 import { afterEach, expect, test, vi } from 'vitest'
 import {
   ApiError,

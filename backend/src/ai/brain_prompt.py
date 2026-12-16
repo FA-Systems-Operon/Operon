@@ -1,3 +1,4 @@
+# AI contribution: Below 50% AI-generated
 """Brain-assisted prompt for US 2.2: the baseline prompt plus FA Systems context.
 
 Built from the baseline template so the two prompts differ only in the context

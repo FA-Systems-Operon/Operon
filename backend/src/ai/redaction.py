@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 """Strip emails and phone numbers from everything sent to a model (M14).
 
 Each value is swapped for a numbered token such as [EMAIL_1] or [PHONE_2]
@@ -8,6 +9,7 @@ it, and quotes still match the source text exactly.
 
 import json
 import re
+from dataclasses import replace
 
 from src.ai.provider import ModelProvider, ModelResponse
 
@@ -121,13 +123,12 @@ class RedactingProvider:
         response = self.inner.generate(
             prompt, system=system, json_output=json_output, output_schema=output_schema
         )
-        return ModelResponse(
+        # replace() keeps every other field, such as the token counts (#161).
+        return replace(
+            response,
             text=restore(
                 response.text,
                 tokens,
                 json_escape=json_output or output_schema is not None,
             ),
-            provider=response.provider,
-            model=response.model,
-            duration_ms=response.duration_ms,
         )

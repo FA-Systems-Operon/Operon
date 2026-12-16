@@ -80,7 +80,9 @@
       ]
     },
     "expected": {
-      "missing_fields": [],
+      "missing_fields": [
+        "name"
+      ],
       "conflict_fields": [
         "email"
       ],
@@ -150,6 +152,7 @@
     },
     "expected": {
       "missing_fields": [
+        "name",
         "business_number",
         "phone_number"
       ],
@@ -226,7 +229,9 @@
       "conflicts": []
     },
     "expected": {
-      "missing_fields": [],
+      "missing_fields": [
+        "name"
+      ],
       "conflict_fields": [],
       "email_values": []
     }
@@ -313,7 +318,9 @@
       "conflicts": []
     },
     "expected": {
-      "missing_fields": [],
+      "missing_fields": [
+        "name"
+      ],
       "conflict_fields": [],
       "email_values": []
     }
@@ -399,7 +406,9 @@
       ]
     },
     "expected": {
-      "missing_fields": [],
+      "missing_fields": [
+        "name"
+      ],
       "conflict_fields": [
         "email"
       ],

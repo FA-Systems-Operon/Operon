@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Baseline agent script: transcript in, client profile out, raw reply saved.
 
 Run from the repo root (needs OLLAMA_MODEL, and OLLAMA_BASE_URL if not localhost).

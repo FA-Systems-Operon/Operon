@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 
 from src.db import SessionLocal
-from src.models import ClientProfileVersion, ReviewStatus, Role
+from src.models import AuditEvent, ClientProfileVersion, ReviewStatus, Role
 from src.routers import reviews
 
 DRAFT = {
@@ -59,8 +59,9 @@ def draft(db_session, profile_factory):
 
 
 @pytest.fixture
-def reviewer(sign_in):
-    return sign_in(Role.REVIEWER)
+def reviewer(sign_in, assign_all_clients):
+    http, user = sign_in(Role.REVIEWER)
+    return http, assign_all_clients(user)
 
 
 def test_approve_saves_draft_as_new_approved_version(db_session, draft, reviewer):
@@ -84,6 +85,18 @@ def test_approve_saves_draft_as_new_approved_version(db_session, draft, reviewer
     )
     assert latest.json()["id"] == approved["id"]
     assert http.get("/api/v1/reviews").json() == []
+
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "approve")
+    ).all()
+    assert len(events) == 1
+    event = events[0]
+    assert event.action == "approve"
+    assert event.actor_id == user.id
+    assert event.object_type == "client_profile"
+    assert event.object_id == draft.client_profile_id
+    assert event.version_id == uuid.UUID(approved["id"])
+    assert event.created_at is not None
 
 
 def test_approve_takes_the_edited_draft(db_session, draft, reviewer):
@@ -116,6 +129,14 @@ def test_repeated_approve_is_409_and_creates_one_approved_version(
         v for v in versions(db_session, draft.client_profile_id) if v.approved_at
     ]
     assert len(approved) == 1
+    assert (
+        len(
+            db_session.scalars(
+                select(AuditEvent).where(AuditEvent.action == "approve")
+            ).all()
+        )
+        == 1
+    )
 
 
 @pytest.mark.parametrize("decided", [ReviewStatus.REJECTED, ReviewStatus.STALE])
@@ -164,11 +185,13 @@ def test_changing_a_draft_needs_a_signed_in_reviewer(
         "edits": {"changes": {"name": "X"}},
     }[action]
     viewer, _ = sign_in(Role.VIEWER)
+    staff, _ = sign_in(Role.STAFF)
     no_csrf, _ = sign_in(Role.REVIEWER)
     del no_csrf.headers["X-CSRF-Token"]
 
     assert client.post(url(draft, action), json=body).status_code == 401
     assert viewer.post(url(draft, action), json=body).status_code == 403
+    assert staff.post(url(draft, action), json=body).status_code == 403
     assert no_csrf.post(url(draft, action), json=body).status_code == 403
     rows = versions(db_session, draft.client_profile_id)
     assert len(rows) == 2 and rows[1].status == ReviewStatus.IN_REVIEW
@@ -205,7 +228,7 @@ def test_approve_marks_artifacts_from_older_versions_stale(
 
 def test_simultaneous_approvals_have_one_winner(db_session, draft, reviewer):
     # Plain values only: the threads must not touch the test's own session.
-    approver = SimpleNamespace(id=reviewer[1].id)
+    approver = SimpleNamespace(id=reviewer[1].id, role=reviewer[1].role)
     profile_id, version_id = draft.client_profile_id, draft.id
     barrier = Barrier(2)
 

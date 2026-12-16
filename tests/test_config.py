@@ -1,3 +1,4 @@
+# AI contribution: 50% or more
 import pytest
 
 from src.config import Settings

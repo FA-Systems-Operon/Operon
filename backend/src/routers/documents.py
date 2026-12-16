@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from src.audit import AuditAction, record_audit_event
 from src.auth import RecordUser, StaffUser
+from src.client_scope import ensure_client_access
 from src.config import settings
 from src.db import get_db
 from src.document_extraction import (
@@ -37,6 +38,7 @@ def list_documents(
     client_id: uuid.UUID, db: DbSession, user: RecordUser
 ) -> list[SourceDocument]:
     """Return all documents belonging to a client."""
+    ensure_client_access(db, user, client_id)
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
     return list(
@@ -59,6 +61,7 @@ def upload_document(
     kind: Annotated[DocumentKind | None, Form()] = None,
 ) -> SourceDocument:
     """Store an uploaded file against a client and record its metadata."""
+    ensure_client_access(db, staff, client_id)
     if db.get(Client, client_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client not found")
 
@@ -137,6 +140,7 @@ def extract_document_text(
     ] = False,
 ) -> ExtractedText:
     """Extract and save a client's document text, or return its saved result."""
+    ensure_client_access(db, staff, client_id, "Document not found")
     try:
         return extract_document(client_id, document_id, db, storage, force=force)
     except DocumentNotFoundError as exc:
@@ -160,6 +164,7 @@ def get_document_text(
     client_id: uuid.UUID, document_id: uuid.UUID, db: DbSession, user: RecordUser
 ) -> ExtractedText:
     """Read saved text without performing extraction; scope lookup to the client."""
+    ensure_client_access(db, user, client_id, "Extracted text not found")
     result = db.scalar(
         select(ExtractedText)
         .join(ExtractedText.document)
@@ -178,6 +183,7 @@ def get_document(
     client_id: uuid.UUID, document_id: uuid.UUID, db: DbSession, user: RecordUser
 ) -> SourceDocument:
     """Return a document's metadata, only if it belongs to this client."""
+    ensure_client_access(db, user, client_id, "Document not found")
     # Filtering on client_id as well as id keeps clients isolated: another
     # client's document ID gets the same 404 as an ID that doesn't exist.
     document = db.scalar(

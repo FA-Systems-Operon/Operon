@@ -11,7 +11,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, make_url, select, text
 
 # Lets tests import the app as "src...", since the package lives in backend/src.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -41,6 +41,7 @@ from src.db import Base, SessionLocal, engine, get_db
 from src.main import app
 from src.models import (
     Client,
+    ClientAccess,
     ClientProfile,
     ClientProfileVersion,
     DocumentKind,
@@ -167,9 +168,44 @@ def sign_in(client, db_session):
 
 
 @pytest.fixture
-def reviewer_client(sign_in):
+def client_assignees():
+    """IDs of users that client_factory assigns to every client it creates."""
+    return []
+
+
+@pytest.fixture
+def assign_all_clients(db_session, client_assignees):
+    """Assign a user to every client in the test, including ones created later.
+
+    Non-admins only reach assigned clients (#149). Tests of other behaviour use this
+    so that check stays out of the way; tests/test_client_scope.py covers it.
+    """
+
+    def assign(user):
+        client_assignees.append(user.id)
+        db_session.add_all(
+            ClientAccess(user_id=user.id, client_id=client_id)
+            for client_id in db_session.scalars(select(Client.id))
+        )
+        db_session.commit()
+        return user
+
+    return assign
+
+
+@pytest.fixture
+def reviewer_client(sign_in, assign_all_clients):
     """A TestClient signed in as a reviewer, for endpoints that change drafts."""
-    return sign_in(Role.REVIEWER)[0]
+    http, user = sign_in(Role.REVIEWER)
+    assign_all_clients(user)
+    return http
+
+
+@pytest.fixture
+def staff_client(sign_in, assign_all_clients):
+    http, user = sign_in(Role.STAFF)
+    assign_all_clients(user)
+    return http
 
 
 @pytest.fixture
@@ -179,12 +215,17 @@ def staff_client(sign_in):
 
 
 @pytest.fixture
-def client_factory(db_session):
+def client_factory(db_session, client_assignees):
     """Create independent synthetic clients in the isolated test database."""
 
     def create(name="Demo Client"):
         demo = Client(name=name)
         db_session.add(demo)
+        db_session.flush()  # assigns demo.id
+        db_session.add_all(
+            ClientAccess(user_id=user_id, client_id=demo.id)
+            for user_id in client_assignees
+        )
         db_session.commit()
         return demo
 
@@ -380,8 +421,9 @@ class OperonApi:
 
 
 @pytest.fixture
-def api(sign_in):
+def api(sign_in, assign_all_clients):
     http, reviewer = sign_in(Role.REVIEWER)
+    assign_all_clients(reviewer)
     return OperonApi(http, reviewer.id)
 
 

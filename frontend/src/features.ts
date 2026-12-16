@@ -1,3 +1,4 @@
+// AI contribution: 50% or more AI-generated
 // Feature flags for pages that aren't finished (#160). A page whose flag is off has
 // no menu tab, and opening its address goes to Command, so the demo never shows a
 // blank page. Turn one on by setting FEATURE_BRAIN=true or FEATURE_WORKFORCE=true
@@ -19,6 +20,9 @@ const PAGES: Record<Feature, string> = {
 
 export function isHiddenPage(path: string): boolean {
   return (Object.keys(PAGES) as Feature[]).some(
-    (feature) => PAGES[feature] === path && !isEnabled(feature),
+    (feature) =>
+      (path === PAGES[feature] ||
+        path.startsWith(`${PAGES[feature]}/`)) &&
+      !isEnabled(feature),
   )
 }

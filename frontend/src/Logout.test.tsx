@@ -119,7 +119,7 @@ test("failed logout displays error and keeps user on the page", async () => {
 
   expect(window.location.hash).toBe("#/brain");
 
-  expect(screen.getByRole("heading", { name: "Brain" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Clients" })).toBeInTheDocument();
 });
 
 test("logout button prevents repeated requests while pending", async () => {

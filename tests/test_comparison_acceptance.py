@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """AT 2.2 (#46) and Task 2.2.2 (#29): given the same sample transcripts, when both
 prompt versions are run, then paired outputs are saved and blinded for scoring.
 

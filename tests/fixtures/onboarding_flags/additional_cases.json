@@ -23,5 +23,80 @@
     },
     "expected": {"missing_fields": [], "conflict_fields": [], "conflict_values": {}}
   },
-  {"id": "phone_conflict_without_business_number", "documents": {"transcript": "Owner of Maple Leaf Plumbing: We do residential repairs in Montreal. Our main line is 514-555-0100. Our website is mapleleafplumbing.example, built on Squarespace.", "intake": "Business name: Maple Leaf Plumbing\nPhone number: 514-555-0199\nEmail: hello@mapleleafplumbing.example\nWebsite: mapleleafplumbing.example\nDomain platform: Squarespace\nBusiness address: 123 Rue Example, Montreal, QC\nFacebook page: facebook.com/mapleleafplumbing.example\nInstagram: @mapleleafplumbing.example\nMeta Business Manager ID: 1234567890"}, "expected": {"missing_fields": ["business_number"], "conflict_fields": ["phone_number"], "conflict_values": {"phone_number": ["514-555-0100", "514-555-0199"]}}}
+  {"id": "phone_conflict_without_business_number", "documents": {"transcript": "Owner of Maple Leaf Plumbing: We do residential repairs in Montreal. Our main line is 514-555-0100. Our website is mapleleafplumbing.example, built on Squarespace.", "intake": "Business name: Maple Leaf Plumbing\nPhone number: 514-555-0199\nEmail: hello@mapleleafplumbing.example\nWebsite: mapleleafplumbing.example\nDomain platform: Squarespace\nBusiness address: 123 Rue Example, Montreal, QC\nFacebook page: facebook.com/mapleleafplumbing.example\nInstagram: @mapleleafplumbing.example\nMeta Business Manager ID: 1234567890"}, "expected": {"missing_fields": ["business_number"], "conflict_fields": ["phone_number"], "conflict_values": {"phone_number": ["514-555-0100", "514-555-0199"]}}},
+  {
+    "id": "different_client_names",
+    "client_name": "Plateau Basements",
+    "documents": {
+      "transcript": "Client onboarding call\n\nMaya Chen: My company, Summit Solar, needs help booking more qualified consultations. We have plenty of website visitors, but few people complete our contact form. I want to increase qualified appointment bookings from 15 to 30 per month within the next six months.",
+      "intake": "Client intake form\nContact name: Jordan Patel"
+    },
+    "expected": {
+      "missing_fields": [
+        "business_number",
+        "website",
+        "domain_platform",
+        "meta_business_manager",
+        "facebook_page",
+        "instagram",
+        "phone_number",
+        "email",
+        "business_address"
+      ],
+      "conflict_fields": [
+        "name"
+      ],
+      "conflict_values": {
+        "name": [
+          "Maya Chen",
+          "Jordan Patel"
+        ]
+      },
+      "other_valid_conflict_values": [{"name": ["Summit Solar", "Jordan Patel"]}]
+    }
+  },
+  {
+    "id": "nickname",
+    "client_name": "Jonathan Smith",
+    "documents": {
+      "transcript": "Contact name: Jon Smith",
+      "intake": "Contact name: Jonathan Smith"
+    },
+    "expected": {
+      "missing_fields": [
+        "business_number",
+        "website",
+        "domain_platform",
+        "meta_business_manager",
+        "facebook_page",
+        "instagram",
+        "phone_number",
+        "email",
+        "business_address"
+      ],
+      "conflict_fields": []
+    }
+  },
+  {
+    "id": "business_suffix",
+    "client_name": "Summit Solar LLC",
+    "documents": {
+      "transcript": "Business name: Summit Solar",
+      "intake": "Business name: Summit Solar LLC"
+    },
+    "expected": {
+      "missing_fields": [
+        "business_number",
+        "website",
+        "domain_platform",
+        "meta_business_manager",
+        "facebook_page",
+        "instagram",
+        "phone_number",
+        "email",
+        "business_address"
+      ],
+      "conflict_fields": []
+    }
+  }
 ]

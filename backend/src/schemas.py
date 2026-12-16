@@ -83,6 +83,14 @@ class OnboardingJobOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # What the latest attempt's model calls used (#161).
+    model_provider: str | None
+    model_name: str | None
+    prompt_version: str | None
+    model_calls: int
+    prompt_tokens: int | None
+    output_tokens: int | None
+    model_duration_ms: int | None
 
 
 class ClientProfileOut(BaseModel):
@@ -211,7 +219,7 @@ class PlaybookApprovalOut(BaseModel):
     newly_stale_artifact_version_ids: list[uuid.UUID]
 
 
-class ArtifactVersionCreate(BaseModel):
+class ArtifactVersionIn(BaseModel):
     """Body for a new artifact version; inputs must be the current approved ones."""
 
     client_profile_version_id: uuid.UUID
@@ -219,7 +227,7 @@ class ArtifactVersionCreate(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
-class ArtifactCreate(ArtifactVersionCreate):
+class ArtifactIn(ArtifactVersionIn):
     """Body for creating a new artifact (and its first version)."""
 
     client_id: uuid.UUID

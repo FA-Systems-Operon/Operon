@@ -11,7 +11,7 @@ type DraftSourceViewProps = {
 }
 
 const GROUPS = [
-  { key: 'name', label: 'Name', empty: 'Not extracted' },
+  { key: 'name', label: 'Name', empty: 'Not mentioned' },
   { key: 'needs', label: 'Needs', empty: 'None extracted' },
   { key: 'goals', label: 'Goals', empty: 'None extracted' },
   ...ONBOARDING_FIELDS.map((field) => ({ ...field, empty: 'Not extracted' })),
@@ -24,7 +24,7 @@ export default function DraftSourceView({ draft, getSourceHref, getSourceLabel }
   const conflicts = draft.conflicts ?? []
   const knownKeys = new Set([...GROUPS.map((group) => group.key), ...fields.map((field) => field.key)])
   const unsupported = conflicts.some((conflict) => !knownKeys.has(conflict.field))
-    || (assessment?.missing_fields ?? []).some((field) => !ONBOARDING_FIELDS.some(({ key }) => key === field))
+    || (assessment?.missing_fields ?? []).some((field) => field !== 'name' && !ONBOARDING_FIELDS.some(({ key }) => key === field))
 
   const documentIds = [...new Set([
     ...(draft.source_references ?? []).map((reference) => reference.document_id),
