@@ -59,7 +59,7 @@ def signed_out(client):
     """An HTTP client with no session at all.
 
     The client fixture pretends everyone is signed in as an admin; removing that
-    override puts the real sign-in check back. So new app has no session cookie 
+    override puts the real sign-in check back. So new app has no session cookie
     """
     app.dependency_overrides.pop(current_user, None)
     return TestClient(app)
