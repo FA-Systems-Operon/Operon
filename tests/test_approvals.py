@@ -179,17 +179,20 @@ def test_a_reviewer_cannot_approve_a_playbook(db_session, reviewer, target):
 # --- each status rule gives the same answer on every route ------------------------
 
 
-def _approved_state():
+def _approved_state(approver):
+    """approved_by must name a real user: it is a foreign key to users."""
     return {
         "status": ReviewStatus.APPROVED,
-        "approved_by": uuid.uuid4(),
+        "approved_by": approver.id,
         "approved_at": datetime.now(UTC),
     }
 
 
 @pytest.mark.parametrize("route", ROUTES)
-def test_already_approved_is_the_same_409_on_every_route(db_session, target, route):
-    t = target(route, **_approved_state())
+def test_already_approved_is_the_same_409_on_every_route(
+    db_session, admin, target, route
+):
+    t = target(route, **_approved_state(admin[1]))
 
     response = t.http.post(t.url)
 
@@ -238,7 +241,7 @@ def test_a_repeated_approve_is_refused(db_session, target, route):
     assert len(approve_events(db_session)) == 1
 
 
-def test_stale_inputs_mark_the_artifact_stale_and_409(db_session, target):
+def test_stale_inputs_mark_the_artifact_stale_and_409(db_session, admin, target):
     t = target("artifact")
     # A newer approved profile version supersedes the artifact's input.
     pinned = db_session.get(ClientProfileVersion, t.version.client_profile_version_id)
@@ -247,7 +250,7 @@ def test_stale_inputs_mark_the_artifact_stale_and_409(db_session, target):
             client_profile_id=pinned.client_profile_id,
             version_number=2,
             data=dict(DRAFT),
-            **_approved_state(),
+            **_approved_state(admin[1]),
         )
     )
     db_session.commit()
