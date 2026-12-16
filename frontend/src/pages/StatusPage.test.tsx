@@ -57,6 +57,25 @@ test('renders fallbacks when the status payload has no ollama fields', async () 
   expect(screen.getByText(/none reported/)).toBeInTheDocument()
 })
 
+test('tells non-admins the page is for admins and shows nothing else', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: () => Promise.resolve({ detail: 'Your role cannot do this' }),
+    } as Response),
+  )
+
+  render(<StatusPage />)
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Only admins can see the system status.',
+  )
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  expect(screen.queryByText('Ollama URL:')).not.toBeInTheDocument()
+})
+
 test('renders API unreachable when /api/v1/status fails', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')))
 

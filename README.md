@@ -195,7 +195,7 @@ Operon calls a local model through [Ollama](https://ollama.com). The team model 
 - **Memory:** the model needs about 9 GB of free memory on top of Docker. Close other apps first.
 - **Speed:** with a GPU the default 120-second timeout is enough. On a CPU-only laptop one draft took 3 to 9.5 minutes, and one model reply can take up to 15 minutes. If drafts time out, set `OLLAMA_TIMEOUT_SECONDS=1800` and `JOB_TIMEOUT_SECONDS=3600` in `.env`.
 - **Where Ollama runs:** on your host, not in Compose. The API container reaches it at `host.docker.internal:11434`. On Linux, make Ollama listen on all interfaces (`OLLAMA_HOST=0.0.0.0`) so the container can reach it.
-- **Check it:** open http://localhost:5173/#/status. It shows whether the API, database and Ollama are reachable and whether the configured model is installed.
+- **Check it:** sign in as an admin and open http://localhost:5173/#/status (admins only). It shows whether the API, database and Ollama are reachable and whether the configured model is installed.
 - **Try a smaller model:** to just see the flow quickly, set `OLLAMA_MODEL` in `.env` to a model you already have (`ollama list`) and run `docker compose up -d api`. Draft quality will be poor.
 
 Every model call goes through one adapter (`backend/src/ai/provider.py`), so the vendor can be swapped without touching the rest of the code. Ollama is the only provider implemented. Emails and phone numbers are masked before text is sent to the model.
@@ -274,6 +274,7 @@ All settings are environment variables. Copy `.env.example` to `.env` for Docker
 | `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` | Where Ollama is reachable. |
 | `OLLAMA_TIMEOUT_SECONDS` | `120` | How long to wait for one model reply. |
 | `JOB_TIMEOUT_SECONDS` | `600` | How long a draft job may run before it counts as abandoned. |
+| `ENV` | `development` | `production` turns off the model test on the status page. |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Logs never contain document text. |
 | `MAX_UPLOAD_BYTES` | `20971520` | Largest accepted upload (20 MB). |
 | `FEATURE_BRAIN`, `FEATURE_WORKFORCE` | `false` | Show the unfinished Brain and Workforce tabs. See [frontend/README.md](frontend/README.md). |

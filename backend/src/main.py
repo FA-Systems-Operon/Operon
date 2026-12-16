@@ -9,7 +9,6 @@ import src.models  # noqa: F401  (importing registers the tables on Base.metadat
 from src.ai import (
     ProviderConfigError,
     ProviderError,
-    ProviderResponseError,
     get_provider,
 )
 from src.ai.ollama import OllamaProvider
@@ -88,6 +87,7 @@ def check_db():
             connection.execute(text("SELECT 1"))
         return "ok"
     except SQLAlchemyError as error:
+        log.warning("Status check: database unavailable (%s)", type(error).__name__)
         return f"error: {type(error).__name__}"
 
 
@@ -106,6 +106,7 @@ def check_ollama():
     try:
         models = provider.list_models(timeout=3)
     except ProviderError as error:
+        log.warning("Status check: %s", error)
         info["status"] = f"error: {type(error).__name__}"
         return info
     info.update(
@@ -125,24 +126,31 @@ def status(admin: AdminUser):
     return {"api": "ok", "db": check_db(), "ollama": check_ollama()}
 
 
+# Fixed, so this route can't be used to send arbitrary text to the model (#247).
+MODEL_TEST_PROMPT = "Say hello."
+
+
 @app.get("/api/v1/ollama/test")
-def ollama_test(admin: AdminUser, prompt: str = "Say hello."):
-    """Sends one prompt to the model to prove Ollama is usable."""
+def ollama_test(admin: AdminUser):
+    """Sends one fixed prompt to the model to prove it answers. Off in production."""
+    if settings.ENV == "production":
+        raise HTTPException(
+            status_code=404, detail="The model test is turned off in production"
+        )
     try:
-        reply = get_provider().generate(prompt)
+        reply = get_provider().generate(MODEL_TEST_PROMPT)
     except ProviderConfigError as error:
         raise HTTPException(status_code=503, detail=str(error))
-    except ProviderResponseError as error:
+    except ProviderError as error:
+        # The URL, model and raw reply stay in the server log, not the response.
+        log.warning(
+            "Model test failed: %s | model: %s | reply: %s",
+            error,
+            settings.OLLAMA_MODEL,
+            (getattr(error, "body", None) or "")[:500],
+        )
         raise HTTPException(
             status_code=503,
-            detail={
-                "message": str(error),
-                "url": settings.OLLAMA_BASE_URL,
-                "model": settings.OLLAMA_MODEL,
-                "ollama_status": error.status_code,
-                "ollama_body": error.body,
-            },
+            detail="The AI model is unavailable. Details are in the server log.",
         )
-    except ProviderError as error:
-        raise HTTPException(status_code=503, detail=str(error))
     return {"model": reply.model, "response": reply.text}

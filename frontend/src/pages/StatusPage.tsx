@@ -19,10 +19,15 @@ type ApiStatus = {
 export default function StatusPage() {
   const [status, setStatus] = useState<ApiStatus | string>('checking...')
   const [reply, setReply] = useState('')
+  const [denied, setDenied] = useState(false)
 
   useEffect(() => {
     fetch('/api/v1/status')
-      .then((response) => response.json())
+      .then((response) => {
+        // The API only answers admins (#247).
+        if (response.status === 403) setDenied(true)
+        return response.json()
+      })
       .then(setStatus)
       .catch(() => setStatus('API unreachable'))
   }, [])
@@ -40,6 +45,15 @@ export default function StatusPage() {
     } catch {
       setReply('API unreachable')
     }
+  }
+
+  if (denied) {
+    return (
+      <section className="status-page">
+        <h1>Status</h1>
+        <p role="alert">Only admins can see the system status.</p>
+      </section>
+    )
   }
 
   const ollama = typeof status === 'object' ? status.ollama : undefined
