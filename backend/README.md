@@ -568,9 +568,9 @@ settings (`.env`, passed through `compose.yaml`); `0` turns a limit off.
 | Setting | Default | What it stops |
 | --- | --- | --- |
 | `AI_MAX_OUTPUT_TOKENS` | 8000 | One model reply that keeps generating. Sent to the model (Ollama `num_predict`, Gemini `maxOutputTokens`); a reply cut off by it fails the run. |
-| `AI_RUN_MAX_TOKENS` | 20000 | One draft (both model calls together) going over this many tokens. Checked after every call, and before the repair call. |
+| `AI_RUN_MAX_TOKENS` | 20000 | One draft (both model calls together) going over this many tokens. Checked after every call, and before each one using an estimate of the prompt (5 characters per token), so an oversized document is never sent. |
 | `AI_MONTHLY_MAX_TOKENS` | 0 (off) | New drafts once this month's runs have used this many tokens. |
-| `AI_MONTHLY_BUDGET_USD` | 0 (off) | New drafts once this month's estimated cost reaches this amount. Needs the two prices below. |
+| `AI_MONTHLY_BUDGET_USD` | 0 (off) | New drafts once this month's estimated cost reaches this amount. Needs both prices below; the API refuses to start without them. |
 | `AI_PRICE_INPUT_PER_MTOK_USD`, `AI_PRICE_OUTPUT_PER_MTOK_USD` | 0 | The model's price per million tokens, used to estimate each run's cost. |
 
 A draft normally uses about 2,000 to 7,000 tokens, so the per-reply and
@@ -590,7 +590,10 @@ Months are calendar months in UTC.
 
 **Limits of the limits:**
 - A reply without token counts can't be counted (it is logged). Ollama and
-  Gemini both report counts.
+  Gemini both report counts, and replies that can't be used (cut off, blocked or
+  empty) are counted too.
+- A call that times out or fails with an error reports no tokens, so it isn't
+  counted.
 - The monthly check runs before each draft, so one draft can go past the
   monthly limit by up to about `AI_RUN_MAX_TOKENS` plus its last reply.
 - An attempt that crashes mid-call (server restart) leaves no run record.

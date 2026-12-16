@@ -20,7 +20,14 @@ class ModelResponse:
 
 
 class ProviderError(Exception):
-    """Base class for every provider failure, so callers never see httpx errors."""
+    """Base class for every provider failure, so callers never see httpx errors.
+
+    `response` is set when the model did answer but the reply can't be used (cut
+    off, blocked or empty). Its tokens were spent, so the run record and the
+    monthly limits must count them (#222). Its text is empty or partial.
+    """
+
+    response: "ModelResponse | None" = None
 
 
 class ProviderUnavailable(ProviderError):
@@ -51,9 +58,6 @@ class UsageLimitExceeded(ProviderError):
 
     Never retried: trying again would hit the same limit. The message is meant
     for staff, so it says which limit and how to get past it.
-
-    `response` is set when the model did answer but its reply was cut off: the
-    tokens were spent, so the run record and the monthly limits must count them.
     """
 
     def __init__(self, message: str, *, response: ModelResponse | None = None):

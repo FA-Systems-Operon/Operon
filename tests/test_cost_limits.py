@@ -26,6 +26,7 @@ from src.ai.limits import TokenLimitedProvider
 from src.ai.ollama import OllamaProvider
 from src.ai.provider import (
     ModelResponse,
+    ProviderResponseError,
     ProviderTimeout,
     UsageLimitExceeded,
     get_provider,
@@ -475,8 +476,6 @@ def test_usage_limit_errors_are_not_retried():
 
 
 def test_gemini_with_a_cap_still_reports_a_blocked_reply_normally():
-    from src.ai.provider import ProviderResponseError
-
     provider = GeminiProvider(
         api_key="k",
         model="g",
@@ -599,3 +598,147 @@ def test_gemini_cut_off_while_thinking_reports_the_tokens_it_spent():
 )
 def test_small_amounts_are_not_shown_as_zero(amount, text):
     assert onboarding_jobs._dollars(amount) == text
+
+
+class CountsTokens:
+    calls = 0
+
+    def generate(self, prompt, **kwargs):
+        self.calls += 1
+        return ModelResponse("ok", "fake", "m", 1, 500, 100)
+
+
+# --- Ana's review of #313 --------------------------------------------------------------
+
+
+def gemini(body):
+    return GeminiProvider(
+        api_key="k",
+        model="g",
+        client=httpx.Client(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body))
+        ),
+        max_output_tokens=500,
+    )
+
+
+BLOCKED_PROMPT = {"promptFeedback": {"blockReason": "SAFETY"}}
+BLOCKED_REPLY = {"candidates": [{"finishReason": "SAFETY"}]}
+EMPTY_REPLY = {"candidates": [{"content": {"parts": []}, "finishReason": "STOP"}]}
+
+
+@pytest.mark.parametrize("body", [BLOCKED_PROMPT, BLOCKED_REPLY, EMPTY_REPLY])
+def test_every_attempt_at_a_reply_without_text_is_counted(
+    client, db_session, demo_client, model, limits, monkeypatch, storage, body
+):
+    """Each try is paid for: 4 attempts must leave 4 run records, not 0."""
+    limits(AI_PRICE_INPUT_PER_MTOK_USD=0.30, AI_PRICE_OUTPUT_PER_MTOK_USD=2.50)
+    monkeypatch.setattr(settings, "JOB_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr(settings, "JOB_RETRY_ATTEMPTS", 3)
+    model(gemini({**body, "usageMetadata": {"promptTokenCount": 900}}))
+
+    *_, job = start_draft(client, demo_client)
+    while run_next_job(storage):
+        pass
+
+    job = get_job(client, demo_client, job)
+    assert (job["status"], job["attempts"]) == ("failed", 4)
+    records = runs(db_session, job["id"])
+    assert [(r.attempt, r.outcome) for r in records] == [
+        (1, "retrying"),
+        (2, "retrying"),
+        (3, "retrying"),
+        (4, "failed"),
+    ]
+    assert {(r.prompt_tokens, r.output_tokens) for r in records} == {(900, 0)}
+    assert records[0].cost_usd == pytest.approx(900 * 0.30 / 1_000_000)
+    assert version_count(db_session) == 0
+
+
+def test_blocked_replies_use_up_the_monthly_limit(
+    client, demo_client, model, limits, monkeypatch, storage
+):
+    """Retries stop as soon as the month is used up."""
+    limits(AI_MONTHLY_MAX_TOKENS=1500)
+    monkeypatch.setattr(settings, "JOB_RETRY_DELAY_SECONDS", 0)
+    model(gemini({**BLOCKED_REPLY, "usageMetadata": {"promptTokenCount": 900}}))
+
+    *_, job = start_draft(client, demo_client)
+    while run_next_job(storage):
+        pass
+
+    job = get_job(client, demo_client, job)
+    assert (job["status"], job["attempts"]) == ("failed", 3)
+    assert "limit is used up (1,800 of 1,500 tokens" in job["error"]
+
+
+def test_blocked_reply_with_thinking_counts_the_thinking():
+    usage = {"promptTokenCount": 900, "thoughtsTokenCount": 70}
+
+    with pytest.raises(ProviderResponseError) as caught:
+        gemini({**BLOCKED_REPLY, "usageMetadata": usage}).generate("x")
+
+    spent = caught.value.response
+    assert (spent.prompt_tokens, spent.output_tokens) == (900, 70)
+
+
+def test_blocked_reply_without_usage_has_nothing_to_count():
+    with pytest.raises(ProviderResponseError) as caught:
+        gemini(BLOCKED_REPLY).generate("x")
+
+    assert caught.value.response is None
+
+
+@pytest.mark.parametrize(
+    "prices",
+    [
+        {},
+        {"AI_PRICE_INPUT_PER_MTOK_USD": "0.30"},
+        {"AI_PRICE_OUTPUT_PER_MTOK_USD": "2.50"},
+    ],
+)
+def test_budget_without_both_prices_is_rejected_at_startup(monkeypatch, prices):
+    """A missing price makes runs look free or too cheap."""
+    for name in ("AI_PRICE_INPUT_PER_MTOK_USD", "AI_PRICE_OUTPUT_PER_MTOK_USD"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AI_MONTHLY_BUDGET_USD", "10")
+    for name, value in prices.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match="AI_MONTHLY_BUDGET_USD needs the model's"):
+        Settings()
+
+
+def test_budget_with_both_prices_is_accepted(monkeypatch):
+    monkeypatch.setenv("AI_MONTHLY_BUDGET_USD", "10")
+    monkeypatch.setenv("AI_PRICE_INPUT_PER_MTOK_USD", "0.30")
+    monkeypatch.setenv("AI_PRICE_OUTPUT_PER_MTOK_USD", "2.50")
+
+    assert Settings().AI_MONTHLY_BUDGET_USD == 10
+
+
+def test_oversized_document_is_refused_before_the_first_call(
+    client, db_session, demo_client, model, limits
+):
+    limits(AI_RUN_MAX_TOKENS=20_000)
+    fake = model(CountingModel(combined_draft))
+
+    *_, job = start_draft(client, demo_client, transcript="Long call. " * 10_000)
+
+    job = get_job(client, demo_client, job)
+    assert job["status"] == "failed"
+    assert "over the limit of 20,000 per draft" in job["error"]
+    assert "stopped before the AI call. Use shorter documents" in job["error"]
+    assert fake.calls == 0
+    assert runs(db_session, job["id"]) == []
+    assert job["attempts"] == 1
+
+
+def test_prompt_estimate_adds_to_what_the_run_already_used():
+    provider = TokenLimitedProvider(CountsTokens(), max_tokens=1000)
+
+    provider.generate("x" * 500)  # 100 estimated, 600 reported
+    with pytest.raises(UsageLimitExceeded, match="about 1,001 AI tokens or more"):
+        provider.generate("x" * 2005)  # 600 + 401
+
+    assert provider.inner.calls == 1

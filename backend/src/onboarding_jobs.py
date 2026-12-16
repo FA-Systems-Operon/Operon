@@ -421,8 +421,8 @@ class RecordingProvider:
     def generate(self, prompt: str, **kwargs) -> ModelResponse:
         try:
             response = self.inner.generate(prompt, **kwargs)
-        except UsageLimitExceeded as error:
-            # A cut-off reply can't be used, but its tokens were spent (#222).
+        except ProviderError as error:
+            # A cut-off or blocked reply can't be used, but its tokens were spent (#222).
             if error.response is not None:
                 self.responses.append(error.response)
             raise

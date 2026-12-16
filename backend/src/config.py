@@ -38,6 +38,16 @@ class Settings:
         # Price of the configured model, for the dollar budget (0 for local models).
         self.AI_PRICE_INPUT_PER_MTOK_USD = _amount("AI_PRICE_INPUT_PER_MTOK_USD", "0")
         self.AI_PRICE_OUTPUT_PER_MTOK_USD = _amount("AI_PRICE_OUTPUT_PER_MTOK_USD", "0")
+        # With a price missing, runs look free or too cheap and the budget never
+        # (or far too late) triggers, so refuse to start instead.
+        if self.AI_MONTHLY_BUDGET_USD and not (
+            self.AI_PRICE_INPUT_PER_MTOK_USD and self.AI_PRICE_OUTPUT_PER_MTOK_USD
+        ):
+            raise ValueError(
+                "AI_MONTHLY_BUDGET_USD needs the model's prices: set both "
+                "AI_PRICE_INPUT_PER_MTOK_USD and AI_PRICE_OUTPUT_PER_MTOK_USD, or set "
+                "the budget to 0 and use AI_MONTHLY_MAX_TOKENS instead"
+            )
         # Folder where uploaded documents are saved. Relative paths are resolved
         # from the working directory (/code in Docker, so the default is /code/storage).
         self.STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")

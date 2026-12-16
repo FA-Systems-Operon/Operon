@@ -85,8 +85,13 @@ class GeminiProvider:
         duration_ms = round((time.perf_counter() - start) * 1000)
 
         cut_off = bool(self.max_output_tokens) and _finish_reason(body) == "MAX_TOKENS"
+        text, no_text = "", None
         # A cut-off reply may have no text at all, if thinking used up the cap.
-        text = "" if cut_off else _reply_text(body)
+        if not cut_off:
+            try:
+                text = _reply_text(body)
+            except ProviderResponseError as error:
+                no_text = error  # raised below, once its tokens are known
         usage = body.get("usageMetadata") if isinstance(body, dict) else None
         usage = usage if isinstance(usage, dict) else {}
         output = _count(usage.get("candidatesTokenCount"))
@@ -94,6 +99,10 @@ class GeminiProvider:
         # Thinking tokens are billed as output, so they count towards output here.
         if thoughts is not None:
             output = (output or 0) + thoughts
+        prompt_tokens = _count(usage.get("promptTokenCount"))
+        # Gemini leaves the output counts out when it blocks a reply: none were used.
+        if no_text is not None and output is None and prompt_tokens is not None:
+            output = 0
         log.debug(
             "Gemini %s replied in %d ms (prompt %d chars, reply %d chars)",
             self.model,
@@ -106,9 +115,14 @@ class GeminiProvider:
             provider=self.name,
             model=self.model,
             duration_ms=duration_ms,
-            prompt_tokens=_count(usage.get("promptTokenCount")),
+            prompt_tokens=prompt_tokens,
             output_tokens=output,
         )
+        if no_text is not None:
+            # Blocked (e.g. SAFETY) or empty, but the prompt was still paid for.
+            if prompt_tokens is not None:
+                no_text.response = response
+            raise no_text
         if cut_off:
             raise UsageLimitExceeded(
                 output_cut_off(self.max_output_tokens), response=response
