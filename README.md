@@ -398,6 +398,8 @@ The reviewer checklist is in the pull request template (`.github/pull_request_te
 
 The [Operon GitHub Wiki](https://github.com/FA-Systems-Operon/Operon/wiki) holds the project's technical documentation, planning records and course deliverables.
 
+Review the [Architecture source](docs/architecture.md) and complete the [end-of-iteration checklist](https://github.com/FA-Systems-Operon/Operon/wiki/18.-Iterations#end-of-iteration-checklist) when closing each iteration.
+
 | # | Page |
 |---|---|
 | 01 | Meeting Minutes |
