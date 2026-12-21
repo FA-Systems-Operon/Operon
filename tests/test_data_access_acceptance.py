@@ -184,9 +184,5 @@ def test_criterion_2_a_copied_hash_alone_cannot_check_the_password(invited_user)
     # What someone with only a copy of the database could try: Argon2id directly.
     _, password, stored = invited_user
     argon2_part = stored.removeprefix(PEPPER_MARKER)
-    try:
+    with pytest.raises(VerifyMismatchError):
         PasswordHasher().verify(argon2_part, password)
-        matched = True
-    except VerifyMismatchError:
-        matched = False
-    assert not matched, "the password matched the hash without the pepper"
