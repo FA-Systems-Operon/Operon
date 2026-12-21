@@ -426,3 +426,49 @@ ID. Profiles are read as the reviewer: staff can only open a profile's latest
 approved version, and these drafts are not approved. The audit log is not
 client-filtered for non-admins because they cannot open it at all. There is no
 browser-level check of the nav or pages.
+
+## Database roles and peppered passwords (AT 5.5, #217)
+
+`test_data_access_acceptance.py` checks both criteria. The access policy is the
+role table under "Production database roles" in `backend/README.md`, plus
+`SECRET_COLUMNS` in `backend/src/db_roles.py`. `POLICY` in the test file restates
+it one action per row, so the `-v` output reads like the policy. Roles run
+against the scratch database from `test_db_roles.py` (#214).
+
+| Criterion | Evidence |
+| --- | --- |
+| (1) `operon_migrator` can create, alter and drop tables | `test_criterion_1_each_role_can_do_only_what_the_policy_allows[migrator can ...]` |
+| (1) `operon_app` can read, insert, update and delete rows, but can't create (even temporary), alter, drop or empty tables | same test, `[app ...]` rows |
+| (1) `operon_support` can read rows, but can't change data or tables | same test, `[support ...]` rows |
+| (1) The app can read stored credentials to sign people in; support can't read any `SECRET_COLUMNS` column or `SELECT *` from users | same test, `[... read users.password_hash]` etc. |
+| (2) A user created through invite and accept-invite gets a stored hash that is marked peppered, is Argon2id, and contains neither the password nor the pepper | `test_criterion_2_the_stored_hash_is_argon2id_and_hides_the_secrets` |
+| (2) That hash verifies, and the user can sign in, with the configured pepper | `test_criterion_2_the_hash_verifies_with_the_configured_pepper` |
+| (2) The same password fails with no pepper or a wrong pepper, both directly and at sign-in | `test_criterion_2_the_right_password_fails_without_the_right_pepper[no pepper / wrong pepper]` |
+| (2) A copy of the hash alone can't check the password with plain Argon2id | `test_criterion_2_a_copied_hash_alone_cannot_check_the_password` |
+| Evidence for the issue | output of the first command below |
+
+```bash
+python -m pytest tests/test_data_access_acceptance.py -v
+python -m pytest tests/test_data_access_acceptance.py tests/test_db_roles.py tests/test_auth.py -q
+```
+
+Attach the output of the first command to #217. The password and pepper are
+generated in each test, and checks become booleans before they are asserted, so
+neither appears in the output, even on failure. Don't add `--showlocals` (`-l`)
+to that command: it prints local variables, including both.
+
+Each criterion was checked to fail under a temporary in-memory patch and pass
+again without it: when support can read the credential columns (5 rows fail),
+when support is granted writes on `clients` (3 rows fail), and when the pepper
+is not applied (4 criterion-2 tests fail).
+
+Edge cases stay in `test_db_roles.py`: support's read-only session setting (the
+matrix turns it off to check the grants themselves), columns and tables added
+later, who may connect, and how role passwords are sent. `test_auth.py` covers
+the pepper code paths, such as upgrading old hashes at sign-in.
+
+**Limitations:** the roles are tested in a scratch database, not production. With
+`trust` authentication in local Postgres, role passwords aren't checked, so
+nothing here depends on a wrong role password being refused. The permission
+checks still apply. Production refuses to start without a `PASSWORD_PEPPER` of
+32 or more characters (`src/config.py`); these tests set a generated one.
