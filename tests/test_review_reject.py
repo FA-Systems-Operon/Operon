@@ -1,3 +1,5 @@
+# AI contribution: 50% or more AI-generated
+
 """#64 Rejection persists its state and reason without approving a profile."""
 
 import uuid

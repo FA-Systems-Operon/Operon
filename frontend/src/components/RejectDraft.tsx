@@ -1,3 +1,5 @@
+// AI contribution: 50% or more AI-generated
+
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, REJECTION_REASON_MAX_LENGTH, rejectReviewDraft, type ProfileVersion } from '../api'
 

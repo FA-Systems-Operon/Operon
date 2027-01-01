@@ -1,3 +1,5 @@
+# AI contribution: 50% or more AI-generated
+
 """#62 Approve: an open draft becomes a new approved profile version."""
 
 import uuid
