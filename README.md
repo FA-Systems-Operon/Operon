@@ -376,7 +376,7 @@ Work is tracked in GitHub Issues and Pull Requests.
 2. Create a branch and make the change with its tests.
 3. Reference the issue in every commit message, for example `Working on #123: what changed`.
 4. Open a pull request linked to the issue. It needs at least one approval, and CI must pass. No direct pushes to `main`.
-5. Disclose AI use in every commit, pull request and issue, as the course requires.
+5. Disclose AI use in every commit, pull request and issue, as the course requires. [AI_USAGE.md](AI_USAGE.md) lists the tools we used and the features AI helped build.
 
 Use synthetic or de-identified data only. Never commit real personal information, API keys, passwords or `.env` files.
 
